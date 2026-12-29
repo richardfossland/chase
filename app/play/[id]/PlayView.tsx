@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as MlMap, Marker } from "maplibre-gl";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { ApiError, api, type LiveView, type PlayerBootstrap, type PostView, type RoundSummary, type TagView, type TickView } from "@/lib/client/api";
 import { cue } from "@/lib/client/feedback";
@@ -17,7 +17,7 @@ import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
-import { bearing, haversine } from "@/lib/geo";
+import { bearing, haversine, wayOut } from "@/lib/geo";
 import { addEventLayer, addMeLayer, addPlingLayer, addPostsLayer, addRadarLayer, addRevealedLayer, addSessionLayers, addTeamLayer, addZoneLayer, boundsOf, setEvent, setMe, setPlings, setPosts, setRadar, setRevealed, setTeam, setZone } from "@/lib/map/layers";
 import { loadMapLibre } from "@/lib/map/maplibre";
 import { registerTileCache } from "@/lib/map/tile-cache";
@@ -50,24 +50,19 @@ import {
   IconBan,
   IconCamera,
   IconCheck,
-  IconClock,
   IconEye,
-  IconFlag,
   IconLocate,
   IconLock,
-  IconMapPin,
-  IconMove,
   IconPause,
   IconPhone,
   IconQr,
   IconShape,
   IconShrink,
-  IconCrown,
-  IconTarget,
   IconUsers,
   IconZap,
 } from "@/lib/client/ui/icons";
-import { BADGE_ICONS, IconBaton, IconDrop, IconFox, IconMedal, IconSteps, type Icon } from "./icons";
+import { Brand, RoleMark, Stempel } from "@/lib/client/ui/brand";
+import { BADGE_ICONS, IconMedal, type Icon } from "./icons";
 
 registerTileCache();
 const t = no.play;
@@ -144,7 +139,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [toast, setToast] = useState<{ id: number; text: string; label?: string } | null>(null);
   const [sosLocal, setSosLocal] = useState(false);
   const [sosDismissed, setSosDismissed] = useState<string | null>(null);
-  const [flash, setFlash] = useState<{ id: number; text: string; sub?: string; tone: "ok" | "gold" | "dim" } | null>(null);
+  const [flash, setFlash] = useState<{ id: number; text: string; sub?: string; tone: FlashTone; stamp?: number } | null>(null);
   const [badgeToast, setBadgeToast] = useState<{ id: number; text: string } | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
@@ -209,7 +204,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       const gold = claimed.kind === "golden";
       cue(gold ? "golden" : "claim");
       // 0020: in a practice round the post is worth 0 and nothing counts.
-      setFlash({ id: Date.now(), text: view.round?.practice ? no.practice.zero : t.claimed(claimed.value), sub: gold ? t.goldenClaimed : undefined, tone: gold ? "gold" : "ok" });
+      setFlash({ id: Date.now(), text: view.round?.practice ? no.practice.zero : t.claimed(claimed.value), sub: gold ? t.goldenClaimed : undefined, tone: gold ? "gold" : "claim", stamp: Math.max(0, view.stats.posts - 1) });
     } else if (view.lost) {
       cue("lost");
       setFlash({ id: Date.now(), text: t.lost, tone: "dim" });
@@ -251,7 +246,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     // Smittejakt: my role flipped without me catching anyone → I was caught (not a storm swap).
     if (!storm && p && p.status === "live" && view.status === "live" && p.role === "prey" && view.role === "hunter") {
       cue("caught");
-      setFlash({ id: Date.now(), text: t.caughtYou, sub: t.nowHunter, tone: "dim" });
+      setFlash({ id: Date.now(), text: t.nowHunter, sub: t.caughtYou, tone: "hunter" });
     }
     if (view.tag?.hunter_close && !p?.tag?.hunter_close) {
       // 0024: a hunter within 30 m: the danger cue twice (iOS has no vibration, so it must be audible).
@@ -267,7 +262,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     if (view.relay && p?.relay && p.round?.idx === view.round?.idx) {
       if (view.relay.back && !p.relay.back && view.relay.post !== null) {
         cue("claim");
-        setFlash({ id: Date.now(), text: no.relay.postTaken(5), tone: "ok" });
+        setFlash({ id: Date.now(), text: no.relay.postTaken(5), tone: "claim" });
       } else if (view.relay.legs > p.relay.legs) {
         cue("golden");
         setToast({ id: Date.now(), text: no.relay.legDone, label: no.relay.title });
@@ -502,9 +497,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         cue("claim");
         setFlash({
           id: Date.now(),
-          text: view?.round?.practice ? `${r.nickname} · ${no.practice.zero}` : t.caught(r.nickname, r.points),
+          text: view?.round?.practice ? `${r.nickname}, ${no.practice.zero}` : t.caught(r.nickname, r.points),
           sub: r.last ? t.lastCaught : r.variant === "swap" ? t.nowPrey : undefined,
-          tone: "ok",
+          tone: "hunter",
         });
         queueBadges(r.newBadges);
         void tickNow();
@@ -533,7 +528,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           setFlash({ id: Date.now(), text: t.qrPost(r.n), sub: r.mission ? no.events.kinds.mission : t.qrAlready, tone: "dim" });
         } else {
           cue("claim");
-          setFlash({ id: Date.now(), text: view?.round?.practice ? no.practice.zero : t.qrOk(r.value, r.first), sub: r.mission ? no.events.confirmed(r.value) : t.qrPost(r.n), tone: "ok" });
+          setFlash({ id: Date.now(), text: view?.round?.practice ? no.practice.zero : t.qrOk(r.value, r.first), sub: r.mission ? no.events.confirmed(r.value) : t.qrPost(r.n), tone: "claim", stamp: r.n });
           queueBadges(r.newBadges);
         }
         void tickNow();
@@ -644,6 +639,11 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     }
   }
 
+  const openScan = () => {
+    unlockAudio();
+    setScanning(true);
+  };
+
   // «GO!» when a round starts (countdown/breather → live), from the server status.
   const [prevStatus, setPrevStatus] = useState(status);
   const [goKey, setGoKey] = useState(0);
@@ -747,289 +747,319 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   let tone: Tone = "neutral";
   let title: string = t.lobby;
   let body: string | undefined = t.lobbyHint;
-  let TitleIcon: Icon | null = IconClock;
+  let edge = false;
   if (status === "countdown" && round) {
     tone = "warn";
-    TitleIcon = null;
     title = t.countdown;
-    body = `${t.roundOf(round.idx + 1, round.count)} · ${roundTitle(round)}`;
+    body = `${t.roundOf(round.idx + 1, round.count)}, ${roundTitle(round)}`;
   }
   if (status === "live" && isHunter && isHide) {
     // 0023 Gjemsel: wait at the assembly point, then seek.
     tone = "hunter";
-    TitleIcon = IconTarget;
     title = hideWait ? no.hide.waitTitle : no.hide.seekTitle;
     body = hideWait ? no.hide.waitBody(hideWait) : tag?.hide?.still?.length ? no.hide.pling(tag.hide.still.length) : no.hide.seekHint;
   } else if (status === "live" && isPrey && isHide) {
-    tone = "live";
-    TitleIcon = IconMove;
+    tone = "prey";
     title = no.hide.hideTitle;
-    body = hideWait ? no.hide.hideHead(hideWait) : tag?.hunter_close ? no.live.hunterClose : tag?.hunter_near ? t.hunterNear : no.hide.hideHint;
+    body = hideWait ? no.hide.hideHead(hideWait) : no.hide.hideHint;
   } else if (status === "live" && isHunter && tag?.fox) {
     // 0013 Revejakt: everybody hunts the one fox.
     tone = "hunter";
     title = no.fox.hunt;
-    TitleIcon = IconFox;
     body = tag.prey_near ? t.preyNear(tag.prey_near) : tag.radar?.length ? no.fox.seen(Math.min(...tag.radar.map((r) => r.age_s))) : t.modeHint.fox;
   } else if (status === "live" && isPrey && tag?.fox) {
-    tone = "live";
+    tone = "fox";
     title = no.fox.you;
-    TitleIcon = IconFox;
     body = immuneLeft ? t.immune(immuneLeft) : tag.hunter_pos?.length ? no.fox.hunters(tag.hunter_pos.length) : no.fox.noHunters;
   } else if (status === "live" && isHunter && tag) {
     tone = "hunter";
     title = t.hunter;
-    TitleIcon = IconTarget;
     body = tag.prey_near ? t.preyNear(tag.prey_near) : t.hunterHint;
   } else if (status === "live" && isPrey && tag) {
-    tone = "live";
+    tone = "prey";
     title = t.prey;
-    TitleIcon = IconMove;
-    body = immuneLeft ? t.immune(immuneLeft) : tag.hunter_close ? no.live.hunterClose : tag.hunter_near ? t.hunterNear : t.preyHint;
+    body = immuneLeft ? t.immune(immuneLeft) : t.preyHint;
   } else if (status === "live" && mode === "scoreo" && so && soPast) {
     // Time limit passed: everybody back to the assembly point; each started 10 s costs points.
     tone = so.arrived ? "ok" : "warn";
     title = so.arrived ? no.scoreo.inTime : no.scoreo.back;
-    TitleIcon = so.arrived ? IconCheck : IconMapPin;
-    body = so.arrived ? no.scoreo.arrivedLate(so.penalty ?? 0) : `${no.scoreo.backM(so.home_m ?? 0)} · ${no.scoreo.late(Math.max(0, Math.round(-(phaseLeftS(so.limit_at ?? null, offsetMs, now) ?? 0))))}`;
+    body = so.arrived ? no.scoreo.arrivedLate(so.penalty ?? 0) : `${no.scoreo.backM(so.home_m ?? 0)}, ${no.scoreo.late(Math.max(0, Math.round(-(phaseLeftS(so.limit_at ?? null, offsetMs, now) ?? 0))))}`;
   } else if (status === "live") {
-    tone = "live";
+    tone = practice ? "practice" : mode === "posts" || mode === "scoreo" ? "posts" : teamLive && team ? "team" : "live";
     title = roundTitle(round ?? { mode });
-    TitleIcon = MODE_ICONS[mode] ?? IconMove;
     body =
       practice && !view?.claim ? practiceHint(mode, role, !!round?.qr, !!nearest)
       : mode === "scoreo" && !view?.claim && !view?.scoreo?.claim ? (so ? no.scoreo.got(so.got ?? 0, so.total ?? 0) : t.modeHint.scoreo)
       : view?.claim || view?.scoreo?.claim ? t.claiming
-      : mode === "posts" && nearest ? undefined // the compass below says it
-      : left !== null && round && left > round.duration_s - 10 ? t.modeHint[mode]
+            : left !== null && round && left > round.duration_s - 10 ? t.modeHint[mode]
+      : round && !practice ? t.roundOf(round.idx + 1, round.count)
       : undefined;
+  }
+  if ((status === "live" || status === "paused") && role === "referee") {
+    tone = "practice";
+    title = t.referee;
+    body = t.refereeHint;
   }
   if (status === "breather") {
     tone = "pause";
     title = t.breather;
     body = t.breatherBody;
-    TitleIcon = IconDrop;
   }
   if (status === "paused") {
     tone = "pause";
     title = t.paused;
     body = t.pausedBody;
-    TitleIcon = IconPause;
   }
   if (status === "gathering" && view?.gather) {
     tone = view.gather.checked_in ? "ok" : "warn";
     title = view.gather.checked_in ? t.checkedIn : playlistDone ? t.done : t.gather;
     body = view.gather.checked_in ? undefined : t.gatherBody(view.gather.distance_m);
-    TitleIcon = view.gather.checked_in ? IconCheck : playlistDone ? IconFlag : IconMapPin;
   }
   if (view && status !== "lobby") {
-    if (view.safety.geofence === 1 && tone !== "warn") {
-      tone = "edge";
-      body = t.nearEdge;
-    }
+    if (view.safety.geofence === 1) edge = true; // its own strip on the map
+
     if (view.safety.geofence >= 2) {
-      tone = "danger";
+      tone = "outside";
       title = t.outside;
       body = t.outsideBody;
-      TitleIcon = IconAlert;
     }
     if (view.safety.forbidden) {
       tone = "danger";
       title = t.forbidden;
       body = t.forbiddenBody;
-      TitleIcon = IconBan;
     }
   }
 
-  // Safety tones (danger, near the edge) switch instantly: no colour fade, no entrance animation.
-  const safetyTone = tone === "danger" || tone === "edge";
+  // Safety tones (danger, outside) switch instantly: no colour fade, no entrance animation.
+  const safetyTone = tone === "danger" || tone === "outside";
   const closeAlert = hunterAlert(tag, !!immuneLeft);
   const flashSoon = status === "live" ? soonestFlash(posts, now, offsetMs) : null;
   const bestStreak = bestStreakS(view?.live ?? view?.stats);
   const showCompass = status === "live" && (mode === "posts" || (mode === "scoreo" && !soPast)) && !!nearest && !view?.claim && !safetyTone;
+  // Where to go: out of danger first, then the assembly point, then the nearest post.
+  const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, !!view?.safety.forbidden) : null;
+  const toAssembly = gps.fix && !safetyTone && ((status === "gathering" && view?.gather && !view.gather.checked_in) || (status === "live" && soPast && !so?.arrived))
+    ? dirOf(gps.fix, boot.geo.assembly)
+    : null;
+  const sittingOut = role === "sitting_out" && (status === "live" || status === "paused");
+  // Full-screen states between the action. Never while a safety tone is on (rule 4).
+  const cover: "countdown" | "pause" | "breather" | "sitting" | null =
+    safetyTone || !view ? null
+    : status === "countdown" && left !== null ? "countdown"
+    : status === "paused" ? "pause"
+    : status === "breather" ? "breather"
+    : sittingOut ? "sitting"
+    : null;
+  const coverRole = status === "countdown" && round?.mode === "tag" && view?.tag ? role : undefined;
+  const showClock = !!round && !safetyTone && (status === "live" || status === "paused" || status === "breather");
+  const gpsAlert = gpsLost && (
+    <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert">
+      <IconAlert size={28} className="flex-none" />
+      {t.gpsLost}
+    </p>
+  );
+  const teamTone = tone === "team" && team ? { background: team.color, color: teamInk(team.color) } : undefined;
 
   return (
-    <div className={cx("theme-dark relative flex h-dvh flex-col", TONE_BG[tone], !safetyTone && "m-tone")}>
-      <header className="px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4">
-        <div className="flex items-center justify-between gap-3 text-sm font-bold">
-          <span className="min-w-0 truncate opacity-90">{me.nickname}</span>
-          <GpsChip fix={gps.fix} lost={gpsLost} />
-        </div>
-        <div key={title} className={cx("mt-4 flex items-center gap-3", !safetyTone && "m-rise-in")}>
-          {TitleIcon && <TitleIcon size={44} strokeWidth={2.5} className="flex-none" />}
-          <h1 className="min-w-0 text-5xl font-black leading-none tracking-tight [@media(max-height:700px)]:text-4xl" data-testid="play-title">
-            {title}
-          </h1>
-        </div>
-        {body && <p className="mt-2 text-xl font-bold leading-snug opacity-90">{body}</p>}
-        {status === "breather" && view?.live && <p className="mt-2 text-base font-bold leading-snug opacity-80" data-testid="live-breather">{no.live.breatherLine}</p>}
-        {gpsLost && (
-          <p className="mt-3 flex items-center gap-2 rounded-xl bg-black/40 px-4 py-3 text-lg font-black" role="alert">
-            <IconAlert size={24} className="flex-none" />
-            {t.gpsLost}
-          </p>
-        )}
-        {practice && (status === "live" || status === "paused" || status === "countdown") && (
-          <p className="mt-3 inline-block rounded-full bg-black/40 px-4 py-1.5 text-base font-black" data-testid="practice-badge">
-            {no.practice.badge}
-          </p>
-        )}
-        {flashSoon && !safetyTone && (
-          <p className="m-rise-in mt-3 inline-flex items-center gap-2 rounded-full bg-[#8e3ff0] px-4 py-1.5 text-base font-black tabular-nums text-white" data-testid="flash-post">
-            <IconZap size={18} className="flex-none" />
-            {no.live.flashLeft(flashSoon.leftS)}
-          </p>
-        )}
-        {showCompass && nearest && (
-          <Compass m={nearest.m} deg={nearest.deg} label={t.nearestPost(nearest.m, t.dirs[Math.round(nearest.deg / 45) % 8])} />
-        )}
-        {status === "countdown" && left !== null && (
-          <p className="mt-3 text-8xl font-black tabular-nums leading-none" data-testid="countdown">
-            <span key={left} className="m-pop inline-block">
-              {left}
-            </span>
-          </p>
-        )}
-        {view && status !== "countdown" && (
-          <dl className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
-            <div>
-              <dt className="text-xs font-black uppercase tracking-wider opacity-75">{t.points}</dt>
-              <dd className="text-5xl font-black leading-none tabular-nums" data-testid="points">
-                <span key={ptsBump} className={cx("inline-block origin-left", ptsBump > 0 && "m-bump")}>
-                  {shownPts}
-                </span>
-              </dd>
-            </div>
-            {round && (status === "live" || status === "paused" || status === "breather") && (
-              <div>
-                <dt className="text-xs font-black uppercase tracking-wider opacity-75">{status === "breather" ? t.breather : soLeft !== null ? no.scoreo.limitLabel : t.timeLeft}</dt>
-                <dd className="text-5xl font-black leading-none tabular-nums" data-testid="clock">{formatClock(soLeft ?? left)}</dd>
-              </div>
-            )}
-            {showLiveRing(view.live, status) && <LiveRing live={view.live} tone={ringTone(view.live, status)} />}
-            {chrome.headerStats && <div className="ml-auto space-y-1 text-right text-sm font-bold opacity-85">
-              <p className="flex items-center justify-end gap-1.5">
-                <IconMove size={16} />
-                {t.meters(view.stats.distance_m)}
-              </p>
-              {stepsOn && (view.stats.steps ?? 0) > 0 && (
-                <p className="flex items-center justify-end gap-1.5">
-                  <IconSteps size={16} />
-                  <span className="tabular-nums">{view.stats.steps}</span>
-                  <span className="sr-only">{no.steps.label}</span>
-                </p>
-              )}
-            </div>}
-          </dl>
-        )}
-      </header>
-
-      {tag && (
-        <div className="flex items-center justify-between gap-3 px-5 pb-3 text-sm font-bold opacity-90">
-          <span className="flex items-center gap-1.5">
-            <IconUsers size={16} />
-            {tag.fox ? no.host.round.foxCounts(tag.hunters) : isHide ? no.hide.counts(tag.hunters, tag.prey) : t.counts(tag.hunters, tag.prey)}
-          </span>
-          {isHunter && tag.blackout ? <span>{no.events.blackout}</span>
-            : isHunter && tag.radar?.length ? <span>{t.radarAge(Math.min(...tag.radar.map((r) => r.age_s)))}</span> : null}
-        </div>
-      )}
-
-      {zn && status === "live" && (zoneOut || zn.warn) && (
-        <div
-          className={`mx-4 mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-lg font-black ${zoneOut ? "bg-danger text-white" : "bg-black/40"}`}
-          role="status"
-          data-testid="zone-strip"
+    <div className="theme-dark relative flex h-dvh flex-col bg-ink text-txt">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* 1. Who am I, how long: read in one second. */}
+        <header
+          className={cx("flex-none px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3", TONE_BG[tone], !safetyTone && "m-tone")}
+          style={teamTone}
+          role={safetyTone ? "alert" : undefined}
         >
-          {zoneOut && zoneEdge ? (
-            <IconArrowUp size={32} strokeWidth={3} className="flex-none" style={{ transform: `rotate(${zoneEdge.deg}deg)` }} />
+          {status === "lobby" ? (
+            <div className="px-1 pt-2 pb-3">
+              <div className="flex items-center justify-between gap-3 text-base font-semibold">
+                <GpsChip fix={gps.fix} lost={gpsLost} />
+                <span className="min-w-0 truncate text-txt-dim">{me.nickname}</span>
+              </div>
+              <h1 className="mt-6 text-5xl font-black leading-none" data-testid="play-title">{title}</h1>
+              {body && <p className="mt-3 text-xl text-txt-dim">{body}</p>}
+            </div>
+          ) : safetyTone ? (
+            <div className="px-1 pt-2 pb-2">
+              {tone === "danger" ? <IconBan size={60} strokeWidth={2.4} /> : <IconAlert size={60} strokeWidth={2.4} />}
+              <h1 className="mt-2 text-5xl font-black leading-none [@media(max-height:700px)]:text-4xl" data-testid="play-title">{title}</h1>
+              {body && <p className="mt-2 text-xl font-bold leading-snug">{body}</p>}
+            </div>
           ) : (
-            <IconShrink size={28} className="flex-none" />
+            <div className="flex items-center gap-3">
+              {toAssembly && <Arrow deg={toAssembly.deg} size={60} className={tone === "neutral" ? "text-gold" : ""} />}
+              <div key={title} className="m-rise-in min-w-0 flex-1">
+                <h1 className="text-[2.5rem] font-black leading-none [overflow-wrap:anywhere] [@media(max-height:700px)]:text-3xl" data-testid="play-title">{title}</h1>
+                {body && <p className={cx("mt-1 font-semibold leading-snug", toAssembly ? "text-2xl" : "line-clamp-3 text-[1.05rem]")}>{body}</p>}
+              </div>
+              {showClock && (
+                <div className="flex-none text-right">
+                  <span className="sr-only">{soLeft !== null ? no.scoreo.limitLabel : t.timeLeft}</span>
+                  <span className="font-display block text-[3.25rem] font-black leading-none tabular-nums [@media(max-height:700px)]:text-4xl" data-testid="clock">{formatClock(soLeft ?? left)}</span>
+                </div>
+              )}
+            </div>
           )}
-          <span className="flex-1">{zoneOut ? t.zoneOut : t.zoneShrinkIn(zn.next?.inS ?? 0)}</span>
-          {zoneOut && zoneEdge && <span className="tabular-nums">{t.zoneTo(zoneEdge.m)}</span>}
-        </div>
-      )}
+        </header>
 
-      {warnKind && (
-        <div className="mx-4 mb-2 flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-lg font-black text-on-accent" role="status" data-testid="live-warning">
-          <IconLock size={24} className="flex-none" />
-          <span className="flex-1">{warnKind === "reveal" ? no.live.warnReveal(warnLeftS(warnFixAgeS)) : no.live.warnStreak(warnLeftS(warnFixAgeS))}</span>
-        </div>
-      )}
-
-      {team && chrome.teamStrip && status !== "ceremony" && (
-        <TeamStrip team={team} round={round} fix={gps.fix} offsetMs={offsetMs} now={now} live={teamLive} relay={view?.relay ?? null} />
-      )}
-      {team && chrome.teamMsgBar && teamLive && status === "live" && <TeamMsgBar busy={msgBusy} onSend={(k) => void sendTeamMsg(k)} />}
-
-      {evView && chrome.eventStrip && (status === "live" || status === "paused") && (
-        <EventStrip
-          key={evView.no}
-          ev={evView}
-          fix={gps.fix}
-          offsetMs={offsetMs}
-          now={now}
-          qr={!!round?.qr}
-          pendingLocal={missionLocal === evView.no}
-          onDone={() => void sendMissionDone(evView.no)}
-          onScan={() => {
-            unlockAudio();
-            setScanning(true);
-          }}
-        />
-      )}
-      {status === "live" && chrome.hotCold && (
-        <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={!!sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
-      )}
-      {view?.power && chrome.powerBar && (status === "live" || status === "paused") && (
-        <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
-      )}
-
-      <div
-        className={`relative min-h-0 flex-1 ${
-          zoneOut ? "ring-[10px] ring-inset ring-danger animate-pulse"
-          : closeAlert === "close" ? "ring-[22px] ring-inset ring-hunter animate-pulse"
-          : closeAlert === "near" ? "ring-[10px] ring-inset ring-hunter animate-pulse" : ""
-        }`}
-      >
-        <PlayerMap
-          boot={boot}
-          fix={gps.fix}
-          posts={posts}
-          activeId={view?.claim?.post_id ?? null}
-          radar={isHunter ? (tag?.radar ?? []) : []}
-          plings={isHunter && isHide ? (tag?.hide?.still ?? NO_PLINGS) : NO_PLINGS}
-          revealed={isHunter ? revealedForMap(tag?.revealed).map((r) => ({ pos: r.pos, label: no.live.revealed(r.age_s) })) : NO_REVEALED}
-          zoneLat={zoneState?.c.lat ?? null}
-          zoneLng={zoneState?.c.lng ?? null}
-          zoneR={zn?.r ?? null}
-          zoneNextR={zn?.warn ? (zn.next?.r ?? null) : null}
-          targetLat={sprintTarget?.lat ?? null}
-          targetLng={sprintTarget?.lng ?? null}
-          live={foxLive ?? tag?.radar_live ?? NO_LIVE}
-          teamMap={teamMap}
-          pulseLat={showCompass && nearest ? nearest.lat : null}
-          pulseLng={showCompass && nearest ? nearest.lng : null}
-          activePos={view?.claim ? (posts.find((p) => p.id === view.claim?.post_id)?.pos ?? null) : null}
-        />
-        {sim && <SimPad sim={sim} />}
-        {goKey > 0 && status === "live" && (
-          <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center" aria-hidden>
-            <p key={goKey} className="p-go text-[7.5rem] font-black italic leading-none text-white [text-shadow:0_6px_30px_rgb(0_0_0/0.45)]">
-              {t.go}
-            </p>
+        {/* 2. The map, with at most a few strips on top. */}
+        <div className="relative min-h-0 flex-1 bg-[#f4f8ef]">
+          <PlayerMap
+            boot={boot}
+            fix={gps.fix}
+            posts={posts}
+            activeId={view?.claim?.post_id ?? null}
+            radar={isHunter ? (tag?.radar ?? []) : []}
+            plings={isHunter && isHide ? (tag?.hide?.still ?? NO_PLINGS) : NO_PLINGS}
+            revealed={isHunter ? revealedForMap(tag?.revealed).map((r) => ({ pos: r.pos, label: no.live.revealed(r.age_s) })) : NO_REVEALED}
+            zoneLat={zoneState?.c.lat ?? null}
+            zoneLng={zoneState?.c.lng ?? null}
+            zoneR={zn?.r ?? null}
+            zoneNextR={zn?.warn ? (zn.next?.r ?? null) : null}
+            targetLat={sprintTarget?.lat ?? null}
+            targetLng={sprintTarget?.lng ?? null}
+            live={foxLive ?? tag?.radar_live ?? NO_LIVE}
+            teamMap={teamMap}
+            pulseLat={showCompass && nearest ? nearest.lat : null}
+            pulseLng={showCompass && nearest ? nearest.lng : null}
+            activePos={view?.claim ? (posts.find((p) => p.id === view.claim?.post_id)?.pos ?? null) : null}
+          />
+          {/* Edge glow: danger and zone in their own colour, hunters in magenta. */}
+          <div
+            aria-hidden
+            className={cx(
+              "pointer-events-none absolute inset-0 z-[4]",
+              safetyTone || edge ? cx("ring-inset", safetyTone ? "animate-pulse ring-[14px]" : "ring-[10px]", tone === "danger" ? "ring-danger" : "ring-warn")
+              : zoneOut ? "animate-pulse ring-[10px] ring-inset ring-hunter"
+              : closeAlert === "close" ? "animate-pulse ring-[22px] ring-inset ring-hunter"
+              : closeAlert === "near" ? "animate-pulse ring-[10px] ring-inset ring-hunter"
+              : "",
+            )}
+          />
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-[6] flex max-h-[calc(100%-4.5rem)] flex-col gap-2 overflow-hidden [&>*]:pointer-events-auto">
+            {gpsAlert}
+            {edge && !safetyTone && (
+              <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-2xl font-black text-on-accent" role="alert">
+                <IconAlert size={28} className="flex-none" />
+                {t.nearEdge}
+              </p>
+            )}
+            {zn && status === "live" && (zoneOut || zn.warn) && (
+              <Strip icon={zoneOut ? IconAlert : IconShrink} tone="hunter" testId="zone-strip" title={zoneOut ? t.zoneOut : t.zoneShrinkIn(zn.next?.inS ?? 0)}
+                sub={zoneOut && (view?.zone?.pen ?? 0) > 0 ? t.zoneLost(view!.zone!.pen) : undefined} />
+            )}
+            {warnKind && (
+              <Strip icon={IconLock} tone="warn" testId="live-warning" title={warnKind === "reveal" ? no.live.warnReveal(warnLeftS(warnFixAgeS)) : no.live.warnStreak(warnLeftS(warnFixAgeS))} sub={no.live.warnHint} />
+            )}
+            {closeAlert && status === "live" && <Strip icon={IconAlert} tone="hunter" title={closeAlert === "close" ? no.live.hunterClose : t.hunterNear} />}
+            {practice && (status === "live" || status === "paused") && (
+              <p className="self-start rounded-lg bg-white px-3 py-1.5 text-base font-black text-on-accent" data-testid="practice-badge">
+                {no.practice.badge}
+              </p>
+            )}
+            {evView && chrome.eventStrip && (status === "live" || status === "paused") && (
+              <EventStrip
+                key={evView.no}
+                ev={evView}
+                fix={gps.fix}
+                offsetMs={offsetMs}
+                now={now}
+                qr={!!round?.qr}
+                pendingLocal={missionLocal === evView.no}
+                onDone={() => void sendMissionDone(evView.no)}
+                onScan={() => {
+                  unlockAudio();
+                  setScanning(true);
+                }}
+              />
+            )}
+            {flashSoon && !safetyTone && <Strip icon={IconZap} tone="warn" testId="flash-post" title={no.live.flashLeft(flashSoon.leftS)} />}
+            {team && chrome.teamStrip && status !== "ceremony" && status !== "lobby" && (
+              <TeamStrip team={team} round={round} fix={gps.fix} offsetMs={offsetMs} now={now} live={teamLive} relay={view?.relay ?? null} />
+            )}
           </div>
+          {/* Bottom left: my punch card, or how many hunt and run. */}
+          {status === "live" && !safetyTone && (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-[5] flex flex-col items-start gap-2">
+              {tag && (
+                <span className="font-display flex items-center gap-1.5 rounded-lg border-2 border-on-accent bg-white px-2.5 py-1 text-base font-bold text-on-accent">
+                  <IconUsers size={16} />
+                  {tag.fox ? no.host.round.foxCounts(tag.hunters) : isHide ? no.hide.counts(tag.hunters, tag.prey) : t.counts(tag.hunters, tag.prey)}
+                </span>
+              )}
+              {isHunter && (tag?.blackout || !!tag?.radar?.length) && (
+                <span className="font-display rounded-lg border-2 border-on-accent bg-white px-2.5 py-1 text-base font-bold text-on-accent">
+                  {tag?.blackout ? no.events.blackout : t.radarAge(Math.min(...(tag?.radar ?? []).map((x) => x.age_s)))}
+                </span>
+              )}
+              {(mode === "posts" || mode === "scoreo") && !practice && <PunchCard posts={mode === "scoreo" ? (so?.got ?? 0) : (view?.stats.posts ?? 0)} />}
+            </div>
+          )}
+          {sim && <SimPad sim={sim} />}
+          {goKey > 0 && status === "live" && (
+            <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center" aria-hidden>
+              <p key={goKey} className="p-go text-[7.5rem] font-black leading-none text-gold [text-shadow:0_0_0_#10251d,3px_3px_0_#10251d]">
+                {t.go}
+              </p>
+            </div>
+          )}
+          {playlistDone && view ? (
+            <SessionCard totals={sessionTotals(view.stats)} bestStreak={bestStreak} scoreoLine={view?.scoreo?.done ? no.scoreo.done(view.scoreo.got ?? 0, view.scoreo.total ?? 0, view.scoreo.penalty ?? 0) : null} />
+          ) : summary && status === "gathering" && (
+            <SummaryCard summary={summary} next={null} practice={practice} scoreoLine={view?.scoreo?.done ? no.scoreo.done(view.scoreo.got ?? 0, view.scoreo.total ?? 0, view.scoreo.penalty ?? 0) : null} card />
+          )}
+        </div>
+
+        {cover === "countdown" && round && (
+          <Cover className={coverRole === "hunter" ? "bg-hunter text-white" : coverRole === "prey" ? "bg-prey text-white" : "bg-gold text-on-accent"}>
+            {gpsAlert}
+            <p className="text-2xl font-bold">{t.roundOf(round.idx + 1, round.count)}: {roundTitle(round)}</p>
+            <p className="font-display my-auto text-center text-[15rem] font-black leading-[0.9] tabular-nums [@media(max-height:700px)]:text-[10rem]" data-testid="countdown">
+              <span key={left} className="m-pop inline-block">{left}</span>
+            </p>
+            <h1 className="text-6xl font-black leading-none" data-testid="play-title">{coverRole === "hunter" ? t.youHunter : coverRole === "prey" ? t.youPrey : t.countdown}</h1>
+            <p className="text-xl font-semibold">{practice ? no.practice.badge : t.modeHint[round.variant && t.modeHint[round.variant] ? round.variant : round.mode]}</p>
+          </Cover>
         )}
-        {playlistDone && view ? (
-          <SessionCard totals={sessionTotals(view.stats)} bestStreak={bestStreak} scoreoLine={view?.scoreo?.done ? no.scoreo.done(view.scoreo.got ?? 0, view.scoreo.total ?? 0, view.scoreo.penalty ?? 0) : null} />
-        ) : summary && (status === "breather" || status === "gathering") && (
-          <SummaryCard summary={summary} next={status === "breather" ? (round?.next ?? null) : null} practice={practice} scoreoLine={view?.scoreo?.done ? no.scoreo.done(view.scoreo.got ?? 0, view.scoreo.total ?? 0, view.scoreo.penalty ?? 0) : null} />
+        {cover === "pause" && (
+          <Cover className="items-center bg-warn text-center text-on-accent">
+            {gpsAlert}
+            <div className="m-auto flex flex-col items-center gap-6">
+              <svg width="140" height="140" viewBox="0 0 150 150" aria-hidden>
+                <path d="M30 10h30v130H30zM90 10h30v130H90z" fill="currentColor" />
+              </svg>
+              <h1 className="text-7xl font-black leading-none" data-testid="play-title">{t.paused}</h1>
+              <p className="text-2xl font-bold">{t.pausedBody}</p>
+            </div>
+          </Cover>
+        )}
+        {cover === "sitting" && (
+          <Cover className="bg-ink text-txt">
+            {gpsAlert}
+            <IconPause size={64} />
+            <h1 className="mt-auto text-6xl font-black leading-none" data-testid="play-title">{t.sitting}</h1>
+            <p className="text-xl text-txt-dim">{t.sittingBody}</p>
+            <p className="font-display flex justify-between rounded-2xl bg-ink-2 p-4 text-xl font-bold">
+              <span>{roundTitle(round ?? { mode })}</span>
+              <span className="tabular-nums">{formatClock(left)}</span>
+            </p>
+          </Cover>
+        )}
+        {cover === "breather" && (
+          <Cover className="bg-ink text-txt">
+            {gpsAlert}
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-5xl font-black leading-none" data-testid="play-title">{t.breather}</h1>
+              <span className="font-display text-5xl font-black leading-none tabular-nums text-gold" data-testid="clock">{formatClock(left)}</span>
+            </div>
+            <p className="text-xl font-semibold text-txt-dim">{t.breatherBody}</p>
+            {summary && <SummaryCard summary={summary} next={round?.next ?? null} practice={practice} scoreoLine={view?.scoreo?.done ? no.scoreo.done(view.scoreo.got ?? 0, view.scoreo.total ?? 0, view.scoreo.penalty ?? 0) : null} />}
+            {view?.live && <p className="rounded-2xl bg-ink-2 p-4 text-lg font-medium leading-snug" data-testid="live-breather">{no.live.breatherLine}</p>}
+          </Cover>
         )}
       </div>
 
       {status === "ceremony" && view?.ceremony && (
-        <div className="m-fade-in absolute inset-0 z-10 bg-ink pb-[calc(5.5rem+env(safe-area-inset-bottom))] text-txt">
+        <div className="m-fade-in absolute inset-0 z-10 bg-ink pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-txt">
           <CeremonyScreen
             view={view.ceremony}
             voted={votedLocal || !!view.ceremony.voted}
@@ -1041,55 +1071,86 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       )}
 
-      <footer className="relative z-[15] space-y-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {/* One main action, big, above the safety row. */}
+      {/* 3. One main action, then SOS, points and the teacher's number: always in the same place. */}
+      <footer className="relative z-[15] flex flex-none flex-col gap-2.5 bg-ink px-3.5 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+        {way && (
+          <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={view?.safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
+        )}
+        {zoneOut && zoneEdge && !safetyTone && <Way deg={zoneEdge.deg} title={t.zoneWay(zoneEdge.m)} sub={t.zoneHint} />}
+        {showCompass && nearest && !zoneOut && (
+          <div className="flex items-center gap-2.5">
+            <Way
+              deg={nearest.deg}
+              title={`${t.meters(nearest.m)} ${t.dirs[Math.round(nearest.deg / 45) % 8]}`}
+              sub={t.nearestShort}
+              label={t.nearestPost(nearest.m, t.dirs[Math.round(nearest.deg / 45) % 8])}
+              testId="compass"
+            />
+            {round?.qr && mode === "posts" && <ScanButton onClick={openScan} />}
+          </div>
+        )}
+        {round?.qr && status === "live" && mode === "posts" && !(showCompass && nearest && !zoneOut) && <ScanButton wide onClick={openScan} />}
         {isHunter && status === "live" && (
           <button
-            className="ui-press m-rise-in flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-white bg-hunter px-5 text-2xl font-black text-white shadow-[var(--shadow-card)]"
+            className="ui-press font-display flex min-h-[4.5rem] w-full items-center justify-center gap-3 rounded-xl bg-hunter px-5 text-3xl font-extrabold text-white"
             onClick={() => {
               unlockAudio();
               setCatching(true);
             }}
             data-testid="catch"
           >
-            <IconCamera size={30} strokeWidth={2.5} />
+            <IconCamera size={32} strokeWidth={2.4} />
             {t.catchBtn}
           </button>
         )}
-        {isPrey && tag?.code && (
+        {isPrey && tag?.code && !cover && (
           <button
-            className="ui-press m-rise-in flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-white/60 bg-black/35 px-5 text-xl font-black"
+            className="ui-press font-display flex min-h-[4.5rem] w-full items-center justify-center gap-3 rounded-xl border-2 border-white bg-prey px-5 text-2xl font-extrabold text-white"
             onClick={() => setShowCode(true)}
             data-testid="show-code"
           >
-            <IconQr size={28} />
-            {t.showCode}
-            <span className="font-mono tracking-widest opacity-80">{tag.code}</span>
-          </button>
-        )}
-        {round?.qr && status === "live" && mode === "posts" && (
-          <button
-            className="ui-press m-rise-in flex min-h-16 w-full items-center justify-center gap-3 rounded-2xl border-2 border-white/60 bg-black/35 px-5 text-2xl font-black"
-            onClick={() => {
-              unlockAudio();
-              setScanning(true);
-            }}
-            data-testid="scan"
-          >
             <IconQr size={30} />
-            {t.scan}
+            {t.showCode}
+            <span className="tracking-widest tabular-nums">{tag.code}</span>
           </button>
         )}
-        <div className="flex items-center gap-3">
+        {status === "live" && chrome.hotCold && (
+          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={!!sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
+        )}
+        {view?.power && chrome.powerBar && status === "live" && (
+          <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
+        )}
+        {team && chrome.teamMsgBar && teamLive && status === "live" && <TeamMsgBar busy={msgBusy} onSend={(k) => void sendTeamMsg(k)} />}
+        <div className="flex items-center justify-between gap-3">
           <SosButton onFire={sendSos} disabled={!!sosOpen} />
-          {boot.teacherPhone && (
+          {view && status !== "lobby" && status !== "countdown" && (
+            <div className="flex min-w-0 items-center gap-2.5">
+              {showLiveRing(view.live, status) && <LiveRing live={view.live} tone={ringTone(view.live, status)} />}
+              <div className="min-w-0">
+                <p className="font-display text-4xl font-black leading-none tabular-nums" data-testid="points">
+                  <span key={ptsBump} className={cx("inline-block origin-left", ptsBump > 0 && "m-bump")}>
+                    {shownPts}
+                  </span>
+                </p>
+                <p className="truncate text-sm font-medium text-txt-dim">
+                  {t.pointsLower}
+                  {chrome.headerStats && `, ${t.meters(view.stats.distance_m)}`}
+                  {chrome.headerStats && stepsOn && (view.stats.steps ?? 0) > 0 && `, ${view.stats.steps} ${no.steps.lower}`}
+                </p>
+              </div>
+            </div>
+          )}
+          {boot.teacherPhone ? (
             <a
               href={`tel:${boot.teacherPhone}`}
               aria-label={t.callTeacherLabel}
-              className="ui-press grid size-14 flex-none place-items-center rounded-2xl border-2 border-white/40 bg-black/30"
+              className={cx("ui-press font-display flex h-16 items-center justify-center gap-2.5 rounded-xl bg-ink-2 text-xl font-bold", status === "lobby" || status === "countdown" || status === "gathering" ? "flex-1" : "w-16 flex-none")}
             >
               <IconPhone size={26} />
+              {(status === "lobby" || status === "countdown") && t.callTeacher}
             </a>
+          ) : (
+            <span className="w-4 flex-none" />
           )}
         </div>
       </footer>
@@ -1102,17 +1163,19 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         <div
           key={flash.id}
           className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center text-center ${
-            flash.tone === "gold" ? "bg-gold/85 text-on-accent" : flash.tone === "ok" ? "bg-ok/80 text-on-accent" : "bg-black/60 text-white"
+            FLASH_BG[flash.tone]
           } animate-[flash_1.6s_ease-out_forwards]`}
           role="status"
           data-testid="flash"
         >
           {flash.tone !== "dim" && (
             <div className="absolute inset-0 grid place-items-center overflow-hidden" aria-hidden>
-              <span className="p-ripple col-start-1 row-start-1 block size-[70vmin] rounded-full border-[12px] border-white/70" />
-              <span className="p-ripple-2 col-start-1 row-start-1 block size-[70vmin] rounded-full border-[6px] border-white/50" />
+              <span className="p-ripple col-start-1 row-start-1 block size-[70vmin] rounded-full border-[12px] border-current opacity-40" />
+              <span className="p-ripple-2 col-start-1 row-start-1 block size-[70vmin] rounded-full border-[6px] border-current opacity-30" />
             </div>
           )}
+          {flash.stamp !== undefined && <Stempel n={flash.stamp} size={150} className="relative mb-5" />}
+          {flash.tone === "hunter" && <RoleMark role="hunter" size={110} className="relative mb-4" />}
           <p className={cx("relative px-4 text-7xl font-black", flash.tone === "dim" ? "m-shake" : "m-pop")}>{flash.text}</p>
           {flash.sub && <p className="relative mt-2 px-4 text-2xl font-black">{flash.sub}</p>}
         </div>
@@ -1157,29 +1220,29 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         >
           <p className="text-2xl font-black">{t.yourCode}</p>
           <QRCode value={catchQr(tag.code)} size={260} />
-          <p className="font-mono text-7xl font-black tracking-[0.2em]">{tag.code}</p>
-          <p className="text-lg font-bold">{t.codeHint}</p>
-          <p className="text-sm font-bold opacity-60">{no.qr.close}</p>
+          <p className="font-display pl-[0.08em] text-[8rem] font-black leading-none tracking-[0.08em] tabular-nums">{tag.code}</p>
+          <p className="text-xl font-semibold text-[#4a6056]">{t.codeHint}</p>
+          <span className="font-display mt-4 grid min-h-16 w-full max-w-sm place-items-center rounded-xl bg-prey text-xl font-bold text-white">{no.qr.page.toGame}</span>
         </button>
       )}
 
       {(sosOpen || sosAcked) && (
         <div
-          className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 p-6 text-center ${sosAcked ? "bg-ok text-on-accent" : "bg-danger"}`}
+          className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 p-6 text-center ${sosAcked ? "bg-ok text-white" : "bg-danger text-white"}`}
           role="alertdialog"
           data-testid="sos-overlay"
         >
           {sosAcked ? <IconCheck size={88} strokeWidth={3} /> : <IconAlert size={88} strokeWidth={2.5} />}
-          <p className="text-4xl font-black">{sosAcked ? t.sosAcked : t.sosSent}</p>
+          <p className="text-6xl font-black leading-none">{sosAcked ? t.sosAcked : t.sosSent}</p>
           {!sosAcked && <p className="text-xl font-bold">{t.sosWaiting}</p>}
           {boot.teacherPhone && (
-            <a href={`tel:${boot.teacherPhone}`} className="mt-4 flex items-center gap-3 rounded-2xl bg-white px-8 py-5 text-2xl font-black text-on-accent">
+            <a href={`tel:${boot.teacherPhone}`} className="font-display mt-6 flex min-h-[4.75rem] w-full max-w-sm items-center justify-center gap-3 rounded-xl bg-white px-8 text-3xl font-black text-on-accent">
               <IconPhone size={28} />
               {t.callTeacher}
             </a>
           )}
           {sosAcked && view?.sos && (
-            <button className="mt-2 min-h-14 rounded-2xl border-2 border-on-accent px-10 py-3 text-xl font-black" onClick={() => setSosDismissed(view.sos!.id)}>
+            <button className="mt-2 min-h-14 rounded-xl border-2 border-white px-10 py-3 text-xl font-black" onClick={() => setSosDismissed(view.sos!.id)}>
               {t.sosOk}
             </button>
           )}
@@ -1189,33 +1252,121 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   );
 }
 
-type Tone = "neutral" | "live" | "hunter" | "pause" | "edge" | "warn" | "danger" | "ok";
+type Tone = "neutral" | "live" | "posts" | "hunter" | "prey" | "fox" | "team" | "practice" | "pause" | "outside" | "warn" | "danger" | "ok";
 const TONE_BG: Record<Tone, string> = {
   neutral: "bg-ink text-txt",
-  live: "bg-prey text-white",
+  live: "bg-ink-3 text-white",
+  posts: "bg-gold text-on-accent",
   hunter: "bg-hunter text-white",
-  pause: "bg-ink-3 text-txt",
-  edge: "bg-prey text-white ring-[10px] ring-inset ring-warn",
+  prey: "bg-prey text-white",
+  fox: "bg-[#a84300] text-white",
+  team: "bg-ink-3 text-white", // the team's own colour comes as a style
+  practice: "bg-white text-on-accent",
+  pause: "bg-ink text-txt",
+  outside: "bg-warn text-on-accent",
   warn: "bg-warn text-on-accent",
-  danger: "bg-danger text-white animate-pulse",
-  ok: "bg-ok text-on-accent",
+  danger: "bg-danger text-white",
+  ok: "bg-ok text-white",
 };
+
+type FlashTone = "ok" | "gold" | "dim" | "claim" | "hunter";
+const FLASH_BG: Record<FlashTone, string> = {
+  ok: "bg-ok/95 text-white",
+  gold: "bg-warn/95 text-on-accent",
+  claim: "bg-gold/95 text-on-accent",
+  hunter: "bg-hunter/95 text-white",
+  dim: "bg-skog/95 text-white",
+};
+
+/** Dark or white text on a team colour, whichever reads better. */
+export function teamInk(hex: string): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const lin = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const l = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0662 ? "#ffffff" : "#10251d";
+}
+
+function dirOf(fix: Fix, to: { lat: number; lng: number }): { m: number; deg: number } {
+  return { m: haversine([fix.lng, fix.lat], [to.lng, to.lat]), deg: bearing([fix.lng, fix.lat], [to.lng, to.lat]) };
+}
+
+function Cover({ className, children }: { className: string; children: ReactNode }) {
+  return <div className={cx("absolute inset-0 z-[8] flex flex-col gap-4 overflow-y-auto px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-5", className)}>{children}</div>;
+}
+
+function Strip({ icon: I, tone, title, sub, testId }: { icon: Icon; tone: "warn" | "hunter"; title: string; sub?: string; testId?: string }) {
+  return (
+    <div className={cx("flex flex-none items-center gap-3.5 rounded-xl border-2 border-on-accent px-4 py-2.5", tone === "warn" ? "bg-warn text-on-accent" : "bg-hunter text-white")} role="status" data-testid={testId}>
+      <I size={30} className="flex-none" />
+      <div className="min-w-0">
+        <p className="text-2xl font-black leading-tight">{title}</p>
+        {sub && <p className="font-semibold leading-tight">{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** A compass arrow that turns smoothly, the shortest way round. */
+function Arrow({ deg, size = 40, className }: { deg: number; size?: number; className?: string }) {
+  const rot = useTurn(deg);
+  return (
+    <svg className={cx("p-compass flex-none", className)} width={size} height={size} style={{ transform: `rotate(${rot}deg)` }} viewBox="0 0 40 40" aria-hidden>
+      <path d="M20 3l13 32-13-8-13 8z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Direction + distance: to the nearest post, back inside, or out of a forbidden zone. */
+function Way({ deg, title, sub, label, testId }: { deg: number; title: string; sub: string; label?: string; testId?: string }) {
+  return (
+    <div className="flex min-h-14 min-w-0 flex-1 items-center gap-3" role={label ? "img" : undefined} aria-label={label} data-testid={testId}>
+      <Arrow deg={deg} className="text-gold" />
+      <div className="min-w-0">
+        <p className="font-display text-[1.7rem] font-black leading-none tabular-nums">{title}</p>
+        <p className="mt-0.5 text-base font-medium leading-tight text-txt-dim">{sub}</p>
+      </div>
+    </div>
+  );
+}
+
+function ScanButton({ wide, onClick }: { wide?: boolean; onClick: () => void }) {
+  return (
+    <button className={cx("ui-press font-display flex items-center justify-center gap-2.5 rounded-xl bg-gold px-4 font-bold text-on-accent", wide ? "min-h-[4.5rem] w-full text-2xl" : "min-h-14 flex-none text-xl")} onClick={onClick} data-testid="scan">
+      <IconQr size={wide ? 30 : 24} />
+      {t.scan}
+    </button>
+  );
+}
+
+/** The punch card: the last posts I took as stamps, then the next empty squares. */
+function PunchCard({ posts }: { posts: number }) {
+  const from = Math.max(0, posts - 4);
+  return (
+    <div className="flex gap-1 rounded-lg border-2 border-on-accent bg-white p-1" role="img" aria-label={t.postsN(posts)} data-testid="punch-card">
+      {Array.from({ length: 6 }, (_, i) => from + i).map((n) => (
+        <Stempel key={`${n}-${n < posts}`} n={n} taken={n < posts} size={32} />
+      ))}
+    </div>
+  );
+}
 
 function GpsChip({ fix, lost }: { fix: Fix | null; lost: boolean }) {
   if (!fix || lost) {
     return (
-      <span className="flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1.5">
-        <IconLocate size={16} className="animate-pulse" />
+      <span className="flex items-center gap-2">
+        <IconLocate size={20} className="animate-pulse text-gold" />
         {t.gpsSearching}
       </span>
     );
   }
   const weak = fix.acc > SAFETY.uncertain_acc_m;
   return (
-    <span className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 ${weak ? "bg-danger text-white" : "bg-black/35"}`}>
-      <IconLocate size={16} />
-      {weak ? `${t.gpsWeak} ` : ""}
-      {t.gps(fix.acc)}
+    <span className={cx("flex items-center gap-2", weak && "text-warn")}>
+      <IconLocate size={20} className={weak ? "" : "text-ok-text"} />
+      {weak ? t.gpsWeak : t.gpsGood} {t.gps(fix.acc)}
     </span>
   );
 }
@@ -1270,6 +1421,7 @@ function PlayerMap({
   const lib = useRef<Awaited<ReturnType<typeof loadMapLibre>> | null>(null);
   const pulse = useRef<Marker | null>(null);
   const shownMe = useRef<[number, number] | null>(null);
+  const heading = useRef<number | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -1280,8 +1432,8 @@ function PlayerMap({
       lib.current = ml;
       const m = new ml.Map({
         container: container.current,
-        // Greyscale base map on the phones: the game's own colours (boundary, forbidden zone, posts, me) stand out.
-        style: kartverketStyle("topograatone"),
+        // Faded colour map: feels like a paper map, and boundary, posts and me still stand out.
+        style: kartverketStyle("topo", true),
         bounds: boundsOf(boot.geo),
         fitBoundsOptions: { padding: 30 },
         attributionControl: { compact: true },
@@ -1315,9 +1467,11 @@ function PlayerMap({
     if (!ready || !m || !fix) return;
     const to: [number, number] = [fix.lng, fix.lat];
     const from = shownMe.current;
+    // The arrow shows my last real move; standing still keeps it.
+    if (from && haversine(from, to) > 3) heading.current = bearing(from, to);
     if (!from || prefersReducedMotion() || haversine(from, to) > 150) {
       shownMe.current = to;
-      setMe(m, to[0], to[1]);
+      setMe(m, to[0], to[1], heading.current);
       return;
     }
     const t0 = performance.now();
@@ -1328,7 +1482,7 @@ function PlayerMap({
       const e = 1 - Math.pow(1 - k, 3);
       const p: [number, number] = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
       shownMe.current = p;
-      setMe(m, p[0], p[1]);
+      setMe(m, p[0], p[1], heading.current);
       if (k < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -1423,7 +1577,8 @@ function SosButton({ onFire, disabled }: { onFire: () => void; disabled: boolean
     <button
       type="button"
       disabled={disabled}
-      className="relative min-h-14 flex-1 overflow-hidden rounded-2xl border-2 border-white bg-danger px-4 py-4 text-lg font-black text-white select-none disabled:opacity-60"
+      aria-label={t.sosHold}
+      className="relative h-16 w-24 flex-none overflow-hidden rounded-xl bg-danger text-white select-none disabled:opacity-60"
       onPointerDown={(e) => {
         e.preventDefault();
         setHolding(true);
@@ -1443,9 +1598,9 @@ function SosButton({ onFire, disabled }: { onFire: () => void; disabled: boolean
         style={{ width: holding ? "100%" : "0%", transition: holding ? `width ${SOS_HOLD_MS}ms linear` : "none" }}
         aria-hidden
       />
-      <span className="relative flex items-center justify-center gap-2">
-        <IconAlert size={24} strokeWidth={2.5} />
-        {holding ? t.sosHolding : t.sosHold}
+      <span className="relative flex flex-col items-center justify-center">
+        <span className="font-display text-[1.75rem] font-black leading-none">SOS</span>
+        <span className="mt-0.5 text-sm font-semibold leading-none">{holding ? t.sosHolding : t.sosShort}</span>
       </span>
     </button>
   );
@@ -1457,27 +1612,27 @@ function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => vo
   return (
     <main className="theme-dark mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="m-stagger flex flex-1 flex-col justify-center">
-        <p className="text-sm font-black uppercase tracking-[0.25em] text-gold-text" style={{ "--i": 0 } as CSSProperties}>
-          {no.brand}
+        <p style={{ "--i": 0 } as CSSProperties}>
+          <Brand name={no.brand} />
         </p>
-        <h1 className="mt-3 text-5xl font-black leading-[1.05] tracking-tight" style={{ "--i": 1 } as CSSProperties}>
+        <h1 className="mt-6 text-5xl font-black leading-[1.05] tracking-tight" style={{ "--i": 1 } as CSSProperties}>
           {t.readyTitle(name)}
         </h1>
         <ul className="mt-10 space-y-5" aria-label={t.rulesTitle} style={{ "--i": 2 } as CSSProperties}>
           {t.rules.map((r, i) => {
             const RuleIcon = RULE_ICONS[i] ?? IconCheck;
             return (
-              <li key={r} className="flex items-center gap-4 text-xl font-bold leading-snug">
-                <span className={cx("grid size-12 flex-none place-items-center rounded-2xl", i === 2 ? "bg-danger/20 text-danger-text" : "bg-gold/15 text-gold-text")}>
-                  <RuleIcon size={26} />
+              <li key={r} className="flex items-center gap-4 font-display text-[1.4rem] font-bold leading-snug">
+                <span className={cx("grid size-16 flex-none place-items-center rounded-xl bg-white", i === 2 ? "text-danger" : i === 1 ? "text-gold" : "text-on-accent")}>
+                  <RuleIcon size={34} strokeWidth={i === 1 ? 3 : 2.2} />
                 </span>
                 <span>{r}</span>
               </li>
             );
           })}
         </ul>
-        <p className="mt-6 flex items-center gap-3 text-base font-bold leading-snug text-txt-dim" style={{ "--i": 3 } as CSSProperties}>
-          <IconLock size={20} className="flex-none text-gold-text" />
+        <p className="mt-8 flex items-center gap-3.5 rounded-xl bg-ink-2 p-4 text-[1.05rem] font-medium leading-snug" style={{ "--i": 3 } as CSSProperties}>
+          <IconLock size={28} className="flex-none text-warn" />
           {no.live.ruleLine}
         </p>
         {error === "unsupported" && (
@@ -1500,11 +1655,11 @@ function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => vo
 function DeniedHelp({ onRetry }: { onRetry: () => void }) {
   const steps = (title: string, list: readonly string[], i: number) => (
     <div className="rounded-[var(--radius-card)] bg-ink-2 p-5 shadow-[var(--shadow-card)]" style={{ "--i": i } as CSSProperties}>
-      <h2 className="text-lg font-black text-gold-text">{title}</h2>
+      <h2 className="text-2xl font-black">{title}</h2>
       <ol className="mt-3 space-y-2.5">
         {list.map((st, n) => (
-          <li key={st} className="flex gap-3 text-base font-semibold leading-snug text-txt-dim">
-            <span className="grid size-6 flex-none place-items-center rounded-full bg-ink-3 text-sm font-black text-txt">{n + 1}</span>
+          <li key={st} className="flex items-center gap-3 text-lg font-medium leading-snug">
+            <span className="font-display grid size-9 flex-none place-items-center border-2 border-on-accent bg-white text-lg font-bold text-on-accent">{n + 1}</span>
             <span>{st}</span>
           </li>
         ))}
@@ -1530,28 +1685,17 @@ function DeniedHelp({ onRetry }: { onRetry: () => void }) {
 
 function Fullscreen({ tone, title, body, link }: { tone: Tone; title: string; body?: string; link?: boolean }) {
   return (
-    <main className={cx("theme-dark flex min-h-dvh flex-col items-center justify-center px-6 text-center", TONE_BG[tone])}>
-      <div className="m-stagger flex w-full max-w-md flex-col items-center">
-        <p className="text-sm font-black uppercase tracking-[0.25em] text-gold-text" style={{ "--i": 0 } as CSSProperties}>
-          {no.brand}
-        </p>
-        <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight" style={{ "--i": 1 } as CSSProperties}>
-          {title}
-        </h1>
-        {body && (
-          <p className="mt-3 text-lg text-txt-dim" style={{ "--i": 2 } as CSSProperties}>
-            {body}
-          </p>
-        )}
-        {!link && (
-          <div className="mt-10 flex gap-2" style={{ "--i": 2 } as CSSProperties} aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="size-3 animate-pulse rounded-full bg-gold" style={{ animationDelay: `${i * 160}ms` }} />
-            ))}
-          </div>
-        )}
+    <main className={cx("theme-dark flex min-h-dvh flex-col", TONE_BG[tone])}>
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <Brand name={no.brand} />
+        <svg width="130" height="130" viewBox="0 0 76 76" className="mt-auto text-gold" aria-hidden>
+          <circle cx="38" cy="38" r="33" fill="none" stroke="currentColor" strokeWidth={5} />
+          <circle cx="38" cy="38" r="21" fill="none" stroke="currentColor" strokeWidth={5} className={link ? "" : "animate-pulse"} />
+        </svg>
+        <h1 className="text-6xl font-black leading-none">{title}</h1>
+        {body && <p className="text-xl text-txt-dim">{body}</p>}
         {link && (
-          <Link href="/j" className={buttonClass("primary", "xl", "mt-10 w-full")} style={{ "--i": 3 } as CSSProperties}>
+          <Link href="/j" className={buttonClass("primary", "xl", "mt-4 w-full")}>
             {t.toJoin}
           </Link>
         )}
@@ -1607,7 +1751,7 @@ function LiveRing({ live, tone }: { live: LiveView; tone: RingTone }) {
   const next = live.next_s === null ? null : no.live.clock(live.next_s);
   return (
     <div
-      className={cx("relative size-14 flex-none", tone === "on" ? "text-white" : "text-white/45")}
+      className={cx("relative size-16 flex-none", tone === "on" ? "text-warn" : "text-lys")}
       role="img"
       aria-label={no.live.ringAria(no.live.clock(live.streak_s), mult, next)}
       data-testid="live-ring"
@@ -1615,7 +1759,7 @@ function LiveRing({ live, tone }: { live: LiveView; tone: RingTone }) {
       data-mult={live.mult}
     >
       <svg viewBox="0 0 48 48" className="size-full -rotate-90" aria-hidden>
-        <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeOpacity={0.25} strokeWidth={5} />
+        <circle cx="24" cy="24" r={r} fill="none" stroke="#2c6450" strokeWidth={5} />
         <circle
           cx="24"
           cy="24"
@@ -1628,7 +1772,7 @@ function LiveRing({ live, tone }: { live: LiveView; tone: RingTone }) {
           className="transition-[stroke-dasharray] duration-700"
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center text-sm font-black leading-none tabular-nums">
+      <span className="absolute inset-0 font-display grid place-items-center text-base font-extrabold leading-none text-white tabular-nums">
         {mult ?? (tone === "frozen" ? <IconPause size={18} /> : <IconZap size={18} />)}
       </span>
     </div>
@@ -1645,124 +1789,54 @@ function nearestPost(fix: Fix | null, posts: PostView[]): { m: number; deg: numb
   return best;
 }
 
-/** «Nærmeste post»: an arrow that turns smoothly towards the post (shortest way round) + the distance in big numbers. */
-function Compass({ m, deg, label }: { m: number; deg: number; label: string }) {
-  const rot = useTurn(deg);
-  return (
-    <div className="m-rise-in mt-3 flex items-center gap-4" role="img" aria-label={label} data-testid="compass">
-      <span className="grid size-[4.5rem] flex-none place-items-center rounded-full bg-black/25 ring-2 ring-white/40">
-        <svg className="p-compass size-11 drop-shadow" style={{ transform: `rotate(${rot}deg)` }} viewBox="0 0 24 24" aria-hidden>
-          <path d="M12 1.5 20 21l-8-4.6L4 21z" fill="currentColor" />
-        </svg>
-      </span>
-      <span>
-        <span className="block text-xs font-black uppercase tracking-wide opacity-80">{t.nearestShort}</span>
-        <span className="block text-5xl font-black leading-none tabular-nums">{t.meters(m)}</span>
-      </span>
-    </div>
-  );
-}
-
 /** After the last round: the whole session in my own numbers, no place or ranking. Shown before «Avslutt», which deletes the data. */
 function SessionCard({ totals, bestStreak, scoreoLine }: { totals: SessionTotals; bestStreak: number | null; scoreoLine: string | null }) {
-  const cell = "rounded-2xl bg-ink-3 px-3 py-3";
-  const s = no.totals;
+  const c = no.totals;
+  const cells: [string, string, string?][] = [
+    [t.meters(totals.distance_m), c.distance],
+    [t.minutes(totals.active_s), c.active],
+    ...(totals.posts > 0 ? [[String(totals.posts), c.posts] as [string, string]] : []),
+    ...(bestStreak !== null ? [[no.live.clock(bestStreak), no.live.bestStreak, "best-streak"] as [string, string, string]] : []),
+  ];
   return (
-    <div
-      className="m-rise-in absolute inset-x-3 bottom-3 z-10 rounded-[var(--radius-card)] border border-line bg-ink-2/95 p-5 text-txt shadow-[var(--shadow-float)] backdrop-blur"
-      data-testid="session-card"
-    >
-      <p className="text-sm font-black uppercase tracking-wider text-gold-text">{s.title}</p>
-      <p className="mt-1 text-4xl font-black leading-tight">{s.thanks}</p>
-      <p className="mt-1 text-sm font-bold text-txt-dim">{s.thanksBody}</p>
-      {scoreoLine && <p className="mt-1 text-sm font-bold text-txt-dim">{scoreoLine}</p>}
-      <dl className={cx("m-stagger mt-4 grid gap-2", totals.posts > 0 && !bestStreak ? "grid-cols-3" : "grid-cols-2")}>
-        <div className={cell} style={{ "--i": 1 } as CSSProperties}>
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-            <IconMove size={14} />
-            {s.distance}
-          </dt>
-          <dd className="mt-1 text-2xl font-black tabular-nums">{t.meters(totals.distance_m)}</dd>
-        </div>
-        <div className={cell} style={{ "--i": 2 } as CSSProperties}>
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-            <IconClock size={14} />
-            {s.active}
-          </dt>
-          <dd className="mt-1 text-2xl font-black tabular-nums">{t.minutes(totals.active_s)}</dd>
-        </div>
-        {totals.posts > 0 && (
-          <div className={cell} style={{ "--i": 3 } as CSSProperties}>
-            <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-              <IconMapPin size={14} />
-              {s.posts}
-            </dt>
-            <dd className="mt-1 text-2xl font-black tabular-nums">{totals.posts}</dd>
-          </div>
-        )}
-        {bestStreak !== null && (
-          <div className={cx(cell, totals.posts > 0 && "col-span-2")} style={{ "--i": 4 } as CSSProperties} data-testid="best-streak">
-            <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-              <IconZap size={14} />
-              {no.live.bestStreak}
-            </dt>
-            <dd className="mt-1 text-2xl font-black tabular-nums">{no.live.clock(bestStreak)}</dd>
-          </div>
-        )}
-      </dl>
+    <div className="m-rise-in absolute inset-x-3 bottom-3 z-10 rounded-2xl bg-ink p-5 text-txt shadow-[var(--shadow-float)]" data-testid="session-card">
+      <p className="text-4xl font-black leading-none">{c.thanks}</p>
+      <p className="mt-2 text-lg text-txt-dim">{scoreoLine ?? c.thanksBody}</p>
+      <Numbers cells={cells} />
     </div>
   );
 }
 
-/** Breather / end card: this round's effort (PLAN §13 phase 2 «rundeoppsummering»). One big number, three small. */
-function SummaryCard({ summary, next, practice, scoreoLine }: { summary: RoundSummary; next: PlanRound | null; practice: boolean; scoreoLine: string | null }) {
-  const cell = "rounded-2xl bg-ink-3 px-3 py-3";
+/** Big numbers on a ruled line, like the control description on a map. */
+function Numbers({ cells }: { cells: [value: string, label: string, testId?: string][] }) {
   return (
-    <div
-      className="m-rise-in absolute inset-x-3 bottom-3 z-10 rounded-[var(--radius-card)] border border-line bg-ink-2/95 p-5 text-txt shadow-[var(--shadow-float)] backdrop-blur"
-      data-testid="summary"
-    >
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-black uppercase tracking-wider text-gold-text">{t.summary(summary.round + 1)}</p>
-          <p className="mt-1 text-6xl font-black leading-none tabular-nums">{summary.points}</p>
-          <p className="mt-1 text-sm font-bold text-txt-dim">
-            {practice ? no.practice.badge : t.sumPoints}
-            {!practice && summary.move_pts > 0 && ` · ${t.sumMove(summary.move_pts)}`}
-          </p>
-          {scoreoLine && <p className="mt-1 text-sm font-bold text-txt-dim">{scoreoLine}</p>}
+    <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4">
+      {cells.map(([v, l, id]) => (
+        <div key={l} className="flex flex-col-reverse justify-end border-t-[3px] border-current pt-2" data-testid={id}>
+          <dt className="text-base font-medium lowercase text-txt-dim">{l}</dt>
+          <dd className="font-display text-4xl font-black leading-none tabular-nums">{v}</dd>
         </div>
-      </div>
-      <dl className="m-stagger mt-4 grid grid-cols-3 gap-2">
-        <div className={cell} style={{ "--i": 1 } as CSSProperties}>
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-            <IconMapPin size={14} />
-            {t.sumPosts}
-          </dt>
-          <dd className="mt-1 text-2xl font-black tabular-nums">{summary.posts}</dd>
-        </div>
-        <div className={cell} style={{ "--i": 2 } as CSSProperties}>
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-            <IconMove size={14} />
-            {t.sumDistance}
-          </dt>
-          <dd className="mt-1 text-2xl font-black tabular-nums">{t.meters(summary.distance_m)}</dd>
-        </div>
-        <div className={cell} style={{ "--i": 3 } as CSSProperties}>
-          <dt className="flex items-center gap-1 text-xs font-bold uppercase text-txt-dim">
-            <IconClock size={14} />
-            {t.sumActive}
-          </dt>
-          <dd className="mt-1 text-2xl font-black tabular-nums">{t.minutes(summary.active_s)}</dd>
-        </div>
-      </dl>
+      ))}
+    </dl>
+  );
+}
+
+/** Breather / gathering: this round's effort (PLAN §13 phase 2 «rundeoppsummering»), my own numbers only. */
+function SummaryCard({ summary, next, practice, scoreoLine, card }: { summary: RoundSummary; next: PlanRound | null; practice: boolean; scoreoLine: string | null; card?: boolean }) {
+  return (
+    <div className={card ? "m-rise-in absolute inset-x-3 bottom-3 z-10 rounded-2xl bg-ink p-5 text-txt shadow-[var(--shadow-float)]" : "my-auto"} data-testid="summary">
+      <p className="text-2xl font-black">{t.summary(summary.round + 1)}</p>
+      {(practice || scoreoLine || summary.move_pts > 0) && (
+        <p className="mt-1 text-base font-medium text-txt-dim">{practice ? no.practice.badge : (scoreoLine ?? t.sumMove(summary.move_pts))}</p>
+      )}
+      <Numbers cells={[[String(summary.points), t.sumPoints], [String(summary.posts), t.sumPosts], [t.meters(summary.distance_m), t.sumDistance], [t.minutes(summary.active_s), t.sumActive]]} />
       {summary.badges.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2">
+        <ul className="mt-4 flex flex-wrap gap-2">
           {summary.badges.map((b) => {
             const BadgeIcon = BADGE_ICONS[b] ?? IconMedal;
             return (
-              <li key={b} className="flex items-center gap-1.5 rounded-full bg-gold/15 px-3 py-1.5 text-sm font-black text-gold-text">
-                <BadgeIcon size={16} />
+              <li key={b} className="flex items-center gap-1.5 rounded-lg bg-ink-2 px-3 py-2 text-base font-semibold">
+                <BadgeIcon size={18} className="text-gold" />
                 {t.badges[b] ?? b}
               </li>
             );
@@ -1770,8 +1844,8 @@ function SummaryCard({ summary, next, practice, scoreoLine }: { summary: RoundSu
         </ul>
       )}
       {next && (
-        <p className="mt-4 flex items-center gap-2 text-lg font-black">
-          <IconArrowRight size={20} className="flex-none text-gold-text" />
+        <p className="font-display mt-5 flex items-center gap-2 rounded-2xl bg-ink-2 p-4 text-2xl font-black">
+          <IconArrowRight size={24} className="flex-none text-gold" />
           {t.next(roundTitle(next), Math.round(next.duration_s / 60))}
         </p>
       )}
@@ -1785,13 +1859,3 @@ function practiceHint(mode: string, role: string | undefined, qr: boolean, hasPo
   if (mode === "posts") return qr && !hasPost ? no.practice.qr : no.practice.posts;
   return undefined;
 }
-
-const MODE_ICONS: Record<string, Icon> = {
-  scoreo: IconMapPin,
-  posts: IconMapPin,
-  free: IconMove,
-  tag: IconTarget,
-  flag: IconFlag,
-  king: IconCrown,
-  relay: IconBaton,
-};

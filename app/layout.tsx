@@ -1,13 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk } from "next/font/google";
+import { Barlow, Barlow_Semi_Condensed } from "next/font/google";
 import { ErrorReporter } from "@/lib/client/ErrorReporter";
 import "./globals.css";
 
-const body = Hanken_Grotesk({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-});
+const body = Barlow({ variable: "--font-body", subsets: ["latin", "latin-ext"], weight: ["400", "500", "600", "700"] });
+const head = Barlow_Semi_Condensed({ variable: "--font-head", subsets: ["latin", "latin-ext"], weight: ["600", "700", "800"] });
 
 export const metadata: Metadata = {
   title: "Chase — GPS-jakt for hele klassen",
@@ -18,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f7f4ed",
+  themeColor: "#10362b",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -28,7 +25,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="no" className={body.variable}>
+    <html lang="no" className={`${body.variable} ${head.variable}`}>
       <body>
         <ErrorReporter />
         {children}

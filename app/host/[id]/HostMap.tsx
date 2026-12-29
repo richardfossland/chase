@@ -35,15 +35,13 @@ export interface HostMapHandle {
 
 /** Visual state of a pupil dot, most severe first (matches the alarm strip order). */
 export function dotState(p: HostPlayer, sos: boolean, status: SessionStatus) {
-  if (sos) return { bg: "#ff3b30", ring: "#ffffff", pulse: true };
-  if (p.forbidden || p.geofence >= 2) return { bg: "#ff3b30", ring: "#ffffff", pulse: p.geofence === 3 || p.forbidden };
+  if (sos) return { bg: "#c81e1e", ring: "#ffffff", pulse: true };
+  if (p.forbidden || p.geofence >= 2) return { bg: "#c81e1e", ring: "#ffffff", pulse: p.geofence === 3 || p.forbidden };
   if (p.signal === "lost" || p.signal === "none") return { bg: "#6b7280", ring: "#ffffff", pulse: false };
-  if (status === "gathering") return p.checked_in ? { bg: "#4fd18b", ring: "#ffffff", pulse: false } : { bg: "#ffb020", ring: "#ffffff", pulse: false };
-  if (p.role === "sitting_out") return { bg: "#a78bfa", ring: "#ffffff", pulse: false };
-  if (p.role === "hunter") return { bg: "#ff5a4e", ring: p.geofence === 1 ? "#ffb020" : "#ffffff", pulse: false };
-  if (p.geofence === 1) return { bg: "#3d9bff", ring: "#ffb020", pulse: false };
-  if (p.signal === "uncertain") return { bg: "#3d9bff", ring: "#9ca3af", pulse: false };
-  return { bg: "#3d9bff", ring: "#ffffff", pulse: false };
+  if (status === "gathering") return p.checked_in ? { bg: "#1a7342", ring: "#ffffff", pulse: false } : { bg: "#ffd24a", ring: "#10251d", pulse: false };
+  if (p.role === "sitting_out") return { bg: "#ffffff", ring: "#4a6056", pulse: false };
+  const bg = p.role === "hunter" ? "#b80f78" : p.role === "prey" ? "#1259c3" : "#2c6450";
+  return { bg, ring: p.geofence === 1 ? "#ffd24a" : p.signal === "uncertain" ? "#a9b8af" : "#ffffff", pulse: false };
 }
 
 const HostMap = forwardRef<
@@ -100,9 +98,9 @@ const HostMap = forwardRef<
       lib.current = ml;
       const m = new ml.Map({
         container: container.current,
-        style: kartverketStyle("topo"),
+        style: kartverketStyle("topo", true),
         bounds: boundsOf(geo),
-        fitBoundsOptions: { padding: { top: 120, bottom: 120, left: 30, right: 30 } },
+        fitBoundsOptions: { padding: { top: 60, bottom: 60, left: 24, right: 24 } },
         attributionControl: { compact: true },
       });
       m.addControl(new ml.NavigationControl({ showCompass: false }), "bottom-right");
@@ -145,7 +143,7 @@ const HostMap = forwardRef<
       if (crowd) {
         const s0 = dotState(p, sosPlayers.has(p.id), status);
         const still0 = p.still_s !== null && p.still_s > SAFETY.still_alert_s && status === "live";
-        const needs = s0.pulse || s0.bg === "#ff3b30" || s0.bg === "#6b7280" || still0 || (status === "gathering" && !p.checked_in);
+        const needs = s0.pulse || s0.bg === "#c81e1e" || s0.bg === "#6b7280" || still0 || (status === "gathering" && !p.checked_in);
         if (!needs) {
           dots.push({ type: "Feature", properties: { id: p.id, bg: s0.bg, ring: s0.ring, name: anonymous ? "" : p.nickname }, geometry: { type: "Point", coordinates: [p.pos.lng, p.pos.lat] } });
           continue;
@@ -175,7 +173,7 @@ const HostMap = forwardRef<
       if (entry.to[0] !== target[0] || entry.to[1] !== target[1]) {
         const far = Math.abs(target[0] - entry.shown[0]) > GLIDE_MAX_DEG || Math.abs(target[1] - entry.shown[1]) > GLIDE_MAX_DEG;
         // Safety (rule 4): a dot in alarm snaps to its true position, never glides.
-        const snap = far || s.pulse || s.bg === "#ff3b30" || prefersReducedMotion();
+        const snap = far || s.pulse || s.bg === "#c81e1e" || prefersReducedMotion();
         entry.from = snap ? target : entry.shown;
         entry.to = target;
         entry.t0 = performance.now();
@@ -188,16 +186,18 @@ const HostMap = forwardRef<
       dot.style.background = s.bg;
       dot.style.borderColor = s.ring;
       dot.classList.toggle("animate-ping-slow", s.pulse);
+      // Hunters are triangles (shape + colour, WCAG 1.4.1). An alarm state always wins.
+      dot.classList.toggle("is-hunter", s.bg === "#b80f78");
       const still = p.still_s !== null && p.still_s > SAFETY.still_alert_s && status === "live";
       const alarm = sosPlayers.has(p.id) || p.forbidden || p.geofence >= 2 || p.signal === "lost" || p.signal === "none";
       const away = isAway(p) && status === "live";
       const named = !anonymous && (close || p.id === selectedId || alarm || still || away);
       const name = entry.el.querySelector<HTMLElement>("[data-name]")!;
-      name.textContent = anonymous ? "" : still ? `${p.nickname} · ${no.host.stillTag}` : away ? `${p.nickname} · ${no.host.away}` : p.nickname;
+      name.textContent = anonymous ? "" : still ? `${p.nickname}, ${no.host.stillTag}` : away ? `${p.nickname}, ${no.host.away}` : p.nickname;
       name.style.display = named ? "" : "none";
       const tc = teams?.find((t) => t.n === teamOf?.[p.id])?.color;
-      name.style.background = tc ?? "";
-      name.style.color = tc ? (tc === "#f5b800" ? "#111827" : "#ffffff") : "";
+      name.style.background = s.bg === "#c81e1e" ? "#c81e1e" : (tc ?? "");
+      name.style.color = s.bg === "#c81e1e" ? "#ffffff" : tc ? (tc === "#f5b800" ? "#10251d" : "#ffffff") : "";
       entry.el.classList.toggle("is-selected", p.id === selectedId);
       entry.el.style.zIndex = alarm ? "3" : p.id === selectedId ? "2" : "";
       entry.el.setAttribute("aria-label", p.nickname);
@@ -276,7 +276,7 @@ const HostMap = forwardRef<
   }, [ready, zone, serverNow]);
 
   return (
-    <div className="host-map absolute inset-0">
+    <div className="host-map absolute inset-0 bg-[#f4f8ef]">
       <div ref={container} className="h-full w-full" />
     </div>
   );
@@ -292,7 +292,7 @@ function addCrowdLayer(m: MlMap, named: boolean, onSelect: (id: string) => void)
     type: "circle",
     source: "crowd",
     filter: ["has", "point_count"],
-    paint: { "circle-color": "#3d9bff", "circle-opacity": 0.85, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2,
+    paint: { "circle-color": "#10362b", "circle-opacity": 0.92, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2,
       "circle-radius": ["step", ["get", "point_count"], 12, 10, 16, 30, 21] },
   });
   m.addLayer({
@@ -317,8 +317,8 @@ function addCrowdLayer(m: MlMap, named: boolean, onSelect: (id: string) => void)
       source: "crowd",
       minzoom: NAME_ZOOM,
       filter: ["!", ["has", "point_count"]],
-      layout: { "text-field": ["get", "name"], "text-size": 11, "text-offset": [0, 1.3] },
-      paint: { "text-color": "#ffffff", "text-halo-color": "#111827", "text-halo-width": 2 },
+      layout: { "text-field": ["get", "name"], "text-size": 14, "text-offset": [0, 1.3] },
+      paint: { "text-color": "#10251d", "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
     });
     m.on("click", "crowd-dot", (e) => {
       const id = e.features?.[0]?.properties?.id;

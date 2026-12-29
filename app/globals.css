@@ -3,63 +3,70 @@
 @import "./styles/host.css";
 @import "./styles/teacher.css";
 
-/* Chase — design foundation.
-   Sunday Suite brand (gold #EBB84B · ink · paper; Hanken Grotesk) tuned for an
-   outdoor running game: a dark OLED-friendly ground (battery), loud role colours
-   that read in a 1-second glance in daylight, and big touch targets.
-   Role colours are semantic and must not be reused decoratively:
-     hunter = coral/red, prey = blue, warn = amber, danger = red, ok = green. */
+/* Chase — «turkart»: the look of an orienteering map (design des. 2026, ADR-042).
+   Forest green ground, white paper, control-flag orange as the one action colour.
+   Orange always carries DARK text. Role colours are semantic and also have a shape
+   (WCAG 1.4.1), so never reuse them decoratively:
+     hunter = magenta triangle, prey = blue circle, warn = yellow, danger = red, ok = green. */
 
 @theme {
-  --color-gold: #ebb84b;
-  --color-gold-light: #f2d58a;
-  --color-gold-deep: #d4a23a;
+  /* `gold` is the brand accent (historical name): control-flag orange. */
+  --color-gold: #ff7a1a;
+  --color-gold-light: #ff9143;
+  --color-gold-deep: #d95f00;
 
-  /* Surfaces + text are THEMED (see «Themes» below): light by default, dark
+  --color-skog: #10362b;
+  --color-skog-2: #1c4b3c;
+  --color-skog-3: #2c6450;
+  --color-lys: #c9ded2;
+
+  /* Surfaces + text are THEMED (see «Themes» below): white paper by default, forest
      wherever the page contains .theme-dark (the pupil screens). */
-  --color-ink: #f7f4ed;      /* page ground */
+  --color-ink: #ffffff;      /* page ground */
   --color-ink-2: #ffffff;    /* raised surface: cards, sheets */
-  --color-ink-3: #ece7db;    /* inset / hover / track */
-  --color-line: rgb(20 23 30 / 0.12);
+  --color-ink-3: #edf4e4;    /* inset / hover / track */
+  --color-line: #cfdcc8;
 
-  --color-txt: #14171e;
-  --color-txt-dim: #5c6370;
+  --color-txt: #10251d;
+  --color-txt-dim: #4a6056;
 
-  /* Text on a gold / role-colour fill. Never themed. */
-  --color-on-accent: #0e1117;
+  /* Text on an orange / yellow fill. Never themed. */
+  --color-on-accent: #10251d;
   /* Readable accent TEXT on the current ground (fills keep the plain colour). */
-  --color-gold-text: #8a6410;
-  --color-ok-text: #17804a;
-  --color-warn-text: #9a6200;
-  --color-danger-text: #c9241b;
-  --color-prey-text: #1c6fd1;
-  --color-hunter-text: #d63a2f;
+  --color-gold-text: #a84300;
+  --color-ok-text: #1a7342;
+  --color-warn-text: #7a5200;
+  --color-danger-text: #c81e1e;
+  --color-prey-text: #1259c3;
+  --color-hunter-text: #b80f78;
 
-  --shadow-card: 0 1px 2px rgb(20 23 30 / 0.05), 0 8px 24px -12px rgb(20 23 30 / 0.18);
-  --shadow-float: 0 2px 6px rgb(20 23 30 / 0.08), 0 18px 40px -16px rgb(20 23 30 / 0.3);
+  --shadow-card: none;
+  --shadow-float: 0 2px 6px rgb(16 37 29 / 0.14), 0 12px 28px -12px rgb(16 37 29 / 0.35);
 
-  --radius-card: 1.25rem;
-  --radius-ctl: 0.9rem;
+  --radius-card: 1rem;
+  --radius-ctl: 0.75rem;
 
   /* Motion. Teacher = quick + quiet (out); pupil = springy (spring). */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
-  --color-hunter: #ff5a4e;
-  --color-prey: #3d9bff;
-  --color-ok: #4fd18b;
-  --color-warn: #ffb020;
-  --color-danger: #ff3b30;
+  --color-hunter: #b80f78;
+  --color-prey: #1259c3;
+  --color-ok: #1a7342;
+  --color-warn: #ffd24a;
+  --color-danger: #c81e1e;
 
-  --font-sans: var(--font-body), "Hanken Grotesk", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  --font-sans: var(--font-body), Barlow, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: var(--font-head), "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+  /* The display face stops at 800. */
+  --font-weight-black: 800;
 }
 
 /* ── Themes ─────────────────────────────────────────────────────────────
-   Light «paper» is the default (landing, wizard, library, teacher panel).
+   White paper is the default (landing, wizard, library, teacher panel).
    Any page that renders an element with .theme-dark (pupil screens, big
-   screen) flips the whole document dark — no JS, no flash. */
+   screen) flips the whole document to forest — no JS, no flash. */
 :root {
   color-scheme: light;
   --dur-1: 120ms;
@@ -69,20 +76,18 @@
 }
 html:has(.theme-dark) {
   color-scheme: dark;
-  --color-ink: #0e1117;
-  --color-ink-2: #161a22;
-  --color-ink-3: #1f2430;
-  --color-line: rgb(255 255 255 / 0.1);
-  --color-txt: #f3efe6;
-  --color-txt-dim: #a3a9b6;
-  --color-gold-text: #ebb84b;
-  --color-ok-text: #4fd18b;
-  --color-warn-text: #ffb020;
-  --color-danger-text: #ff6b62;
-  --color-prey-text: #6db3ff;
-  --color-hunter-text: #ff7a70;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 30px -14px rgb(0 0 0 / 0.7);
-  --shadow-float: 0 2px 8px rgb(0 0 0 / 0.35), 0 20px 50px -18px rgb(0 0 0 / 0.8);
+  --color-ink: #10362b;
+  --color-ink-2: #1c4b3c;
+  --color-ink-3: #2c6450;
+  --color-line: rgb(255 255 255 / 0.18);
+  --color-txt: #ffffff;
+  --color-txt-dim: #c9ded2;
+  --color-gold-text: #ffa563;
+  --color-ok-text: #8fe6b1;
+  --color-warn-text: #ffd24a;
+  --color-danger-text: #ffb3ad;
+  --color-prey-text: #a9ccff;
+  --color-hunter-text: #ffa6da;
 }
 
 html {
@@ -98,6 +103,18 @@ body {
   overflow-x: clip;
 }
 
+/* Headings, big numbers and buttons use the condensed face, like the text on a map. */
+h1, h2, h3, h4, legend, .font-black, .font-extrabold, .font-display { font-family: var(--font-display); }
+
+/* Map buttons: white squares with a dark frame, big enough for cold fingers. */
+.maplibregl-ctrl-group {
+  border-radius: 0.75rem !important;
+  border: 2px solid #10251d;
+  box-shadow: none !important;
+  overflow: hidden;
+}
+.maplibregl-ctrl-group button { width: 46px !important; height: 46px !important; }
+
 /* MapLibre attribution must stay legible on the dark ground. */
 .maplibregl-ctrl-attrib {
   font-size: 11px;
@@ -105,8 +122,8 @@ body {
 
 /* Teacher map: pulsing dot for pupils in danger (SOS, forbidden, far outside). */
 @keyframes chase-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(255 59 48 / 0.85); }
-  50% { box-shadow: 0 0 0 12px rgb(255 59 48 / 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(200 30 30 / 0.85); }
+  50% { box-shadow: 0 0 0 12px rgb(200 30 30 / 0); }
 }
 .animate-ping-slow {
   animation: chase-pulse 1.2s ease-in-out infinite;
@@ -165,6 +182,8 @@ body {
 /* Full-bleed role colour changes (pupil phase shifts) cross-fade instead of snapping. */
 .m-tone { transition: background-color var(--dur-4) var(--ease-in-out), color var(--dur-3) var(--ease-in-out); }
 
+html:has(.theme-dark) :focus-visible { outline-color: #ffffff; }
+
 /* Page-to-page: a quick cross-fade where the browser supports it. */
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; }
@@ -173,7 +192,7 @@ body {
 .ui-press { transition: transform var(--dur-1) var(--ease-out), background-color var(--dur-1), box-shadow var(--dur-2), border-color var(--dur-1), opacity var(--dur-1); }
 .ui-press:active:not(:disabled) { transform: scale(0.97); }
 
-:focus-visible { outline: 2px solid var(--color-gold-deep); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--color-prey); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -195,7 +214,7 @@ body {
   html,
   body {
     background: #fff !important;
-    color: #14171e;
+    color: #10251d;
   }
 }
 

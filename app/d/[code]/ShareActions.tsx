@@ -17,7 +17,7 @@ export default function ShareActions({ code }: { code: string }) {
   const [done, setDone] = useState<{ planId: string; areaId: string | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <div className="mt-8 space-y-3">
+    <div className="mt-auto space-y-2.5 pt-4">
       {!done ? (
         <button
           className={buttonClass("primary", "lg", "w-full")}
@@ -42,7 +42,7 @@ export default function ShareActions({ code }: { code: string }) {
         </button>
       ) : (
         <>
-          <p className="m-pop flex items-center gap-2 rounded-2xl bg-ok/15 px-4 py-3 font-bold text-ok-text" role="status">
+          <p className="m-pop flex items-center gap-2 rounded-xl bg-ok px-4 py-3 text-lg font-semibold text-white" role="status">
             <IconCheck size={20} />
             {s.copied}
           </p>
@@ -54,13 +54,13 @@ export default function ShareActions({ code }: { code: string }) {
             <IconPlay size={20} />
             {s.start}
           </Link>
-          <Link href="/bibliotek" className={buttonClass("ghost", "md", "w-full text-txt-dim")}>
+          <Link href="/bibliotek" className={buttonClass("secondary", "lg", "w-full")}>
             {s.library}
           </Link>
         </>
       )}
       {err && (
-        <p className="m-rise-in rounded-2xl bg-danger/10 px-4 py-3 font-bold text-danger-text" role="alert">
+        <p className="m-rise-in rounded-xl bg-danger px-4 py-3 text-lg font-semibold text-white" role="alert">
           {err}
         </p>
       )}

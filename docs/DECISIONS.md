@@ -781,3 +781,26 @@ Tester: `test/live-urgent.test.ts` (terskler, eskalering, wire-format) og `test/
 - Flat `tick` og `host_snapshot` er uendret. `scripts/chain-check.sql` har nytt lagpar og nøkkelen `hide_lock`.
 
 **Testet:** `test/sql/0025_hide_upkeep_lock.test.sql` (Gjemsel låser alle spillerrader, Postjakt ingen, plingnullingen virker fortsatt) og sim med 300 boter i Gjemsel (se PR-en).
+
+## ADR-042 — Nytt design: «Turkart» (2026-12-29)
+
+**Kontekst:** Eier ba om et helt nytt design av hele nettsiden. Det ble tegnet i Claude Design (92 skjermer) og bygget i én runde.
+
+**Valg (eier):** turkart og friluft som uttrykk, ny start i stedet for justering, mobil som lærerens hovedflate, dempet fargekart fra Kartverket, og alt ut samtidig.
+
+**Uttrykk:**
+- Orienteringskartets tegn: postskjerm (logo og poster), trekant (start og jeger), dobbel ring (Møteplass), klippekort for tatte poster. Jeger og bytte skilles med form i tillegg til farge.
+- Mørk skoggrønn for elev og storskjerm, hvitt papir for lærer. Oransje er handling og grense, rødt er bare fare.
+- Barlow Semi Condensed til overskrifter og tall, Barlow til tekst (lokale filer via `next/font`).
+- Farger ligger som tokens i `app/globals.css`, delte tegn i `lib/client/ui/brand.tsx`, karttegn i `lib/map/layers.ts` (`addMarks`).
+
+**Endret oppførsel (bare klient):**
+- Utenfor området eller i sperret område får eleven retning og meter for korteste vei ut (`wayOut` i `lib/geo.ts`). Det regnes på telefonen, og ingenting sendes.
+- Lærerpanelet har tre faner (Kart, Elever, Styr). Alarmraden ligger over alle fanene og animeres aldri inn. Elevnavnet kuttes aldri.
+- Veiviseren har «Flere spill» som lager et ferdig opplegg per spill (`planOf`, testet mot `normPlan`). Møteplass starter ved siden av midten i en sirkel, så den ikke dekker håndtaket.
+- Å sette en fast post flytter ikke lenger sirkelen.
+- Forsiden har PIN-felt som går til `/j/<PIN>`.
+
+**Uendret:** database, API, regler, varsler og terskler.
+
+**Ikke gjort:** ekte iPhone i sollys og projektor (PILOT.md).

@@ -3,7 +3,7 @@
 export const wizard = {
   wizard: {
     title: "Ny økt",
-    steps: ["Økt", "Område", "Klar"],
+    steps: ["Spill", "Område", "Klar"],
     close: "Lukk",
     back: "Tilbake",
     next: "Neste",
@@ -16,7 +16,7 @@ export const wizard = {
       radius: (m: number) => `${m} m radius`,
       findMe: "Finn meg",
       circleHint: "Trykk i kartet for å flytte sirkelen.",
-      assemblyHint: "Dra flagget til møteplassen.",
+      assemblyHint: "Dra ringen til Møteplassen.",
       drawHint: "Trykk i kartet for å sette hjørner.",
       undo: "Angre",
       clear: "Nullstill",
@@ -35,6 +35,7 @@ export const wizard = {
     },
     blocked: {
       add: "Sperr et område",
+      tile: "Sperr",
       drawing: "Sperret område",
       zone: (n: number) => `Sperret ${n}`,
       remove: (n: number) => `Fjern sperret område ${n}`,
@@ -43,6 +44,7 @@ export const wizard = {
     // Faste poster (0016): the teacher's own posts for this place.
     fixedPosts: {
       title: "Faste poster",
+      tile: "Poster",
       lead: "Valgfritt. Uten faste poster legges postene tilfeldig.",
       add: "Legg til poster",
       done: "Ferdig",
@@ -56,6 +58,9 @@ export const wizard = {
       namePlaceholder: "Navn (valgfritt)",
       golden: "Gullpost",
       qr: "QR-kort",
+      gps: "GPS",
+      edit: (n: number) => `Endre post ${n}`,
+      of: (n: number, max: number) => `${n} av ${max}`,
       qrHint: "QR-poster skannes. De andre tas med GPS.",
       remove: (n: number) => `Fjern post ${n}`,
       areaName: "Områdenavn",
@@ -95,14 +100,14 @@ export const wizard = {
         relay: "Lagstafett mellom poster og møteplassen.",
         scoreo: "Mange poster, mer poeng jo lenger unna. Vær tilbake til tiden.",
       } as Record<string, string>,
-      team: "· som lag",
-      zone: "· krympende sone",
+      team: "som lag",
+      zone: "krympende sone",
       presets: "Velg et opplegg",
       standard: "Standard",
       template: { first: "Første gang", gym: "Full gymtime", teams: "Lagtime", postjakt: "Postjakt", smittejakt: "Smittejakt", gjemsel: "Gjemsel" } as Record<string, string>,
       minutesTotal: (n: number) => `${n} min`,
       custom: "Tilpasset",
-      customize: "Tilpass",
+      customize: "Endre rundene",
       round: (n: number) => `Runde ${n}`,
       minutes: (n: number) => `${n} min`,
       less: "Kortere",
@@ -114,7 +119,7 @@ export const wizard = {
       practice: "Start med en prøverunde",
       practiceHint: "Ett minutt som ikke teller, så elevene lærer knappene før det gjelder.",
       practiceName: "Prøverunde",
-      practiceTag: "· prøve",
+      practiceTag: "prøve",
       headStart: "Forsprang",
       headStartS: (s: number) => `${s} s`,
       headStartHint: "Gjemmerne gjemmer seg mens jegerne venter ved møteplassen.",
@@ -143,10 +148,12 @@ export const wizard = {
       moreModes: "Flere moduser",
       moreModesHint: "Fri løping, Sisten, Revejakt, Konge, Stafett, Poengorientering og ferdige opplegg.",
       moreModesLocked: "Opplegget bruker en av disse modusene, så de vises.", // enkel start (review)
-      advanced: "Avansert",
+      mixed: "Blandet økt",
     },
     ready: {
-      lead: "Klar til å starte?",
+      lead: "Før dere går ut",
+      heading: (name: string, min: number) => `${name}, ${min} min`,
+      course: "Løypa",
       area: "Område",
       rounds: "Runder",
       roundsN: (n: number) => (n === 1 ? "1 runde" : `${n} runder`),
@@ -161,7 +168,7 @@ export const wizard = {
       phone: "Mobilnummer (valgfritt)",
       phoneHint: "Gir elevene en «Ring lærer»-knapp. Slettes når økta slutter.",
       checkAll: "Kryss av alle tre for å fortsette.",
-      planInvalid: "Noe i rundene må rettes. Åpne Tilpass eller Ekstra.", // enkel start (review)
+      planInvalid: "Noe i rundene må rettes. Åpne Endre rundene eller Ekstra.", // enkel start (review)
       // enkel start (B)
       tryDemo: "Prøv med boter først",
       create: "Opprett økt",
@@ -183,13 +190,14 @@ export const wizard = {
   start: {
     title: "Ny økt",
     reuse: "Samme som sist",
-    reuseHint: (area: string, plan: string) => (area && plan ? `${area} · ${plan}` : area || plan),
+    reuseHint: (area: string, plan: string) => (area && plan ? `${area}, ${plan}` : area || plan),
     fresh: "Ny økt",
     freshHint: "Velg område og runder",
     library: "Åpne biblioteket",
     // enkel start (B)
-    pick: "Velg økt",
-    pickHint: "Tre runder i hver. Du kan tilpasse på slutten.",
+    pick: "Hva skal dere spille?",
+    line: (rounds: string, time: string) => `${rounds}, ${time}`,
+    more: "Flere spill",
     sessions: {
       postjakt: { name: "Postjakt", hint: "Løp til postene og samle poeng." },
       smittejakt: { name: "Smittejakt", hint: "Den som blir tatt, blir jeger." },

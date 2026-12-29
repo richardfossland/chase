@@ -8,43 +8,43 @@ import { cx } from "@/lib/client/ui";
 import { IconAlert, IconChevronDown } from "@/lib/client/ui/icons";
 
 export const field =
-  "w-full min-h-12 rounded-[var(--radius-ctl)] border border-line bg-ink px-4 py-2.5 outline-none transition-[border-color,box-shadow] duration-[var(--dur-1)] focus:border-gold-deep focus:ring-4 focus:ring-gold/20";
+  "w-full min-h-12 rounded-[var(--radius-ctl)] border-2 border-txt bg-ink px-3.5 py-2.5 text-lg outline-none focus:ring-4 focus:ring-gold/40";
 
 /** Selectable chip-button (minutes, counts, pickers). */
 export function choice(on: boolean, extra?: string) {
   return cx(
-    "ui-press min-h-12 rounded-[var(--radius-ctl)] px-3 text-sm font-extrabold disabled:opacity-40",
-    on ? "bg-gold text-on-accent shadow-[var(--shadow-card)]" : "border border-line bg-ink-2 text-txt hover:bg-ink-3",
+    "ui-press font-display min-h-12 rounded-[var(--radius-ctl)] px-3 text-lg font-bold disabled:opacity-40",
+    on ? "bg-skog text-white" : "bg-ink-3 text-txt hover:brightness-95",
     extra,
   );
 }
 
-/** One half of a segmented control. */
-export function segment(on: boolean) {
+/** Icon tile in the area step (Sirkel, Tegn selv, Sperr, Poster). */
+export function tile(on: boolean) {
   return cx(
-    "ui-press inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[0.7rem] px-3 text-sm font-extrabold",
-    on ? "bg-ink-2 text-txt shadow-[var(--shadow-card)]" : "text-txt-dim hover:text-txt",
+    "ui-press font-display relative flex min-h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-ctl)] px-1 text-base font-bold leading-tight",
+    on ? "bg-skog text-white" : "bg-ink-3 text-txt hover:brightness-95",
   );
 }
 
 /** Large selectable card (Kahoot-style). */
 export function card(on: boolean, extra?: string) {
   return cx(
-    "ui-press flex min-h-24 w-full min-w-0 flex-col items-start rounded-2xl border-2 p-4 text-left",
-    on ? "border-gold bg-gold/10 shadow-[var(--shadow-card)]" : "border-line bg-ink-2 hover:border-gold/60 hover:bg-ink",
+    "ui-press flex min-h-20 w-full min-w-0 flex-col items-start rounded-2xl border-2 p-3.5 text-left",
+    on ? "border-skog bg-skog text-white" : "border-txt bg-ink-2 hover:bg-ink-3",
     extra,
   );
 }
 
 export const iconBtn =
-  "ui-press grid size-12 flex-none place-items-center rounded-[var(--radius-ctl)] text-txt-dim hover:bg-ink-3 hover:text-txt disabled:opacity-30";
+  "ui-press grid size-12 flex-none place-items-center rounded-[var(--radius-ctl)] text-txt hover:bg-ink-2 disabled:opacity-30";
 
 export function Note({ tone, alert, children }: { tone: "warn" | "danger"; alert?: boolean; children: React.ReactNode }) {
   return (
     <p
       className={cx(
-        "m-rise-in mt-4 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm leading-relaxed font-semibold",
-        tone === "warn" ? "bg-warn/15 text-warn-text" : "bg-danger/10 text-danger-text",
+        "m-rise-in mt-4 flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-base leading-snug font-semibold",
+        tone === "warn" ? "bg-warn text-on-accent" : "bg-danger text-white",
       )}
       role={alert ? "alert" : undefined}
     >
@@ -60,7 +60,7 @@ export function SheetFooter({ children, plain }: { children: React.ReactNode; pl
     <div
       className={cx(
         "flex items-center justify-between gap-3",
-        plain ? "mt-3" : "sticky bottom-0 -mx-6 -mb-6 mt-6 border-t border-line bg-ink-2/95 px-6 py-3 backdrop-blur",
+        plain ? "mt-3" : "sticky bottom-0 -mx-5 -mb-5 mt-5 bg-ink-2 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]",
       )}
     >
       {children}
@@ -75,7 +75,7 @@ export function Switch(props: { label: string; on: boolean; onChange: (on: boole
       type="button"
       role="switch"
       aria-checked={props.on}
-      className="ui-press flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-ctl)] px-1 text-left text-sm font-extrabold"
+      className="ui-press flex min-h-12 w-full items-center gap-3 rounded-[var(--radius-ctl)] px-1 text-left text-lg font-bold"
       onClick={() => props.onChange(!props.on)}
       data-testid={props.testId}
     >
@@ -84,7 +84,7 @@ export function Switch(props: { label: string; on: boolean; onChange: (on: boole
       <span
         className={cx(
           "relative h-7 w-12 flex-none rounded-full transition-colors duration-[var(--dur-2)]",
-          props.on ? "bg-gold" : "bg-ink-3",
+          props.on ? "bg-skog" : "bg-txt-dim/50",
         )}
         aria-hidden
       >
@@ -120,18 +120,18 @@ export function Disclosure(props: {
       ref={box}
       className={cx(
         "mt-4 scroll-mt-3 rounded-2xl transition-colors duration-[var(--dur-2)]",
-        props.flat ? "" : cx("border bg-ink-2", props.open ? "border-gold/50" : "border-line"),
+        props.flat ? "" : "border-2 border-txt bg-ink-2",
       )}
     >
       <button
         type="button"
-        className="ui-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left hover:bg-ink"
+        className="ui-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 text-left hover:bg-ink-3"
         aria-expanded={props.open}
         aria-controls={id}
         onClick={toggle}
         data-testid={props.testId}
       >
-        <span className="min-w-0 flex-1 font-extrabold">{props.title}</span>
+        <span className="min-w-0 flex-1 text-xl font-extrabold">{props.title}</span>
         {props.badge}
         <IconChevronDown className="t-chevron flex-none text-txt-dim" />
       </button>
@@ -145,8 +145,8 @@ export function Disclosure(props: {
 }
 
 export function Label({ children }: { children: React.ReactNode }) {
-  return <p className="mt-6 text-sm font-bold">{children}</p>;
+  return <p className="font-display mt-6 text-lg font-bold">{children}</p>;
 }
 export function Help({ children }: { children: React.ReactNode }) {
-  return <p className="mt-2 text-xs leading-relaxed text-txt-dim">{children}</p>;
+  return <p className="mt-2 text-base leading-snug text-txt-dim">{children}</p>;
 }

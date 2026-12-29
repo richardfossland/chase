@@ -1,50 +1,6 @@
 /* Område-CSS for forside, veiviser, bibliotek, delelenker, personvern. Delte tokens og .m-*-animasjoner ligger i globals.css.
    Lærerens flater: rolige, raske overganger (ease-out), ingen sprett. Klassene her har prefikset t-. */
 
-/* ── Forside: kartmotiv ─────────────────────────────────────────────── */
-/* Prikkene i illustrasjonen løper sakte rundt. transform på SVG-elementer bruker
-   viewBox-enheter, så verdiene under er i illustrasjonens koordinater. */
-@keyframes t-run-a {
-  0% { transform: translate(0, 0); }
-  25% { transform: translate(70px, -30px); }
-  50% { transform: translate(120px, 18px); }
-  75% { transform: translate(52px, 54px); }
-  100% { transform: translate(0, 0); }
-}
-@keyframes t-run-b {
-  0% { transform: translate(0, 0); }
-  30% { transform: translate(-60px, 26px); }
-  60% { transform: translate(-24px, 70px); }
-  100% { transform: translate(0, 0); }
-}
-@keyframes t-run-c {
-  0% { transform: translate(0, 0); }
-  35% { transform: translate(48px, 40px); }
-  70% { transform: translate(-30px, 30px); }
-  100% { transform: translate(0, 0); }
-}
-@keyframes t-ping {
-  0% { transform: scale(0.6); opacity: 0.55; }
-  100% { transform: scale(2.4); opacity: 0; }
-}
-@keyframes t-draw {
-  from { stroke-dashoffset: 900; }
-  to { stroke-dashoffset: 0; }
-}
-
-.t-run-a { animation: t-run-a 16s var(--ease-in-out) infinite; }
-.t-run-b { animation: t-run-b 13s var(--ease-in-out) infinite; }
-.t-run-c { animation: t-run-c 19s var(--ease-in-out) infinite; }
-.t-ping {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: t-ping 2.6s var(--ease-out) infinite;
-}
-.t-draw {
-  stroke-dasharray: 900;
-  animation: t-draw 1.6s var(--ease-out) 0.15s both;
-}
-
 /* ── Veiviser: steg som glir inn ────────────────────────────────────── */
 @keyframes t-step-next { from { opacity: 0; transform: translateX(18px); } }
 @keyframes t-step-back { from { opacity: 0; transform: translateX(-18px); } }
@@ -73,9 +29,6 @@
 .t-chevron { transition: transform var(--dur-2) var(--ease-out); }
 [aria-expanded="true"] > .t-chevron { transform: rotate(180deg); }
 
-/* Sjekkliste-kort som skifter tone når de krysses av. */
-.t-check { transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out); }
-
 /* Veiviser: håndtak i midten av sirkelen (dra for å flytte området). */
 .t-centre-handle {
   width: 44px;
@@ -83,12 +36,24 @@
   border-radius: 9999px;
   cursor: grab;
   touch-action: none;
-  background:
-    radial-gradient(circle, var(--color-gold) 0 7px, #fff 7.5px 10px, transparent 10.5px),
-    rgb(235 184 75 / 0.22);
-  border: 2px solid rgb(235 184 75 / 0.7);
-  box-shadow: 0 2px 10px rgb(20 23 30 / 0.25);
+  background: radial-gradient(circle, var(--color-gold) 0 11px, #fff 11.5px 15px, transparent 15.5px);
   transition: box-shadow var(--dur-1) var(--ease-out);
 }
 /* Ingen transform her: MapLibre eier transform på markøren. */
-.t-centre-handle:active { cursor: grabbing; box-shadow: 0 0 0 8px rgb(235 184 75 / 0.3), 0 2px 10px rgb(20 23 30 / 0.25); }
+.t-centre-handle:active { cursor: grabbing; box-shadow: 0 0 0 8px rgb(255 122 26 / 0.3); }
+
+/* Kartkontrollene ligger under toppfeltet. */
+.t-map .maplibregl-ctrl-top-right { top: calc(4.25rem + env(safe-area-inset-top)); }
+
+/* Møteplass: dobbel ring med navn, som på et orienteringskart. */
+.t-assembly { position: relative; display: grid; place-items: center; width: 48px; height: 48px; cursor: grab; color: #10251d; }
+.t-assembly span {
+  position: absolute;
+  top: 45px;
+  border-radius: 6px;
+  background: #10251d;
+  color: #fff;
+  padding: 0 8px;
+  font: 700 15px/1.5 var(--font-display);
+  white-space: nowrap;
+}

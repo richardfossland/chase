@@ -12,7 +12,7 @@ export function QRCode({ value, size = 200 }: { value: string; size?: number }) 
     QR.toDataURL(value, {
       width: size,
       margin: 1,
-      color: { dark: "#14171e", light: "#faf7f0" },
+      color: { dark: "#10251d", light: "#ffffff" },
     })
       .then((url) => !cancelled && setSrc(url))
       .catch(() => !cancelled && setSrc(null));
@@ -50,7 +50,7 @@ export function QRCode({ value, size = 200 }: { value: string; size?: number }) 
       width={size}
       height={size}
       alt="QR-kode for å bli med"
-      style={{ borderRadius: 12, background: "#faf7f0" }}
+      style={{ borderRadius: 12, background: "#ffffff" }}
     />
   );
 }

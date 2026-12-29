@@ -164,3 +164,42 @@ export function ringSelfIntersects(ring: Ring): boolean {
   }
   return false;
 }
+
+/** The point on the ring's edge closest to `p`, with distance (m) and bearing from `p`. */
+export function nearestOnRing(p: LngLat, ring: Ring): { m: number; deg: number } | null {
+  const r = openRing(ring);
+  if (r.length < 2) return null;
+  const proj = makeProjection(p);
+  let best: [number, number] | null = null;
+  for (let i = 0; i < r.length; i++) {
+    const [ax, ay] = proj.toXY(r[i]);
+    const [bx, by] = proj.toXY(r[(i + 1) % r.length]);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    const c: [number, number] = [ax + t * dx, ay + t * dy];
+    if (!best || Math.hypot(...c) < Math.hypot(...best)) best = c;
+  }
+  if (!best) return null;
+  return { m: Math.hypot(...best), deg: (toDeg(Math.atan2(best[0], best[1])) + 360) % 360 };
+}
+
+/**
+ * The shortest way out of danger, for the arrow on the phone. Display only: the server
+ * decides who is outside (CLAUDE.md rule 1). Null when the phone's own position does not
+ * agree with the server yet, so the arrow never points the wrong way.
+ */
+export function wayOut(
+  p: LngLat,
+  geo: { boundary: { coordinates: number[][][] }; forbidden: { coordinates: number[][][][] } | null },
+  forbidden: boolean,
+): { m: number; deg: number } | null {
+  const ring = (r: number[][]) => r as unknown as Ring;
+  if (forbidden) {
+    const inside = geo.forbidden?.coordinates.find((poly) => pointInRing(p, ring(poly[0])));
+    return inside ? nearestOnRing(p, ring(inside[0])) : null;
+  }
+  const area = ring(geo.boundary.coordinates[0]);
+  return pointInRing(p, area) ? null : nearestOnRing(p, area);
+}

@@ -43,27 +43,27 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="m-fade-in fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
+      className="m-fade-in fixed inset-0 z-50 grid place-items-center bg-[#10251d]/60 p-4"
       role="dialog"
       aria-modal="true"
       onClick={onCancel}
     >
-      <div className="m-scale-in w-full max-w-sm rounded-[var(--radius-card)] bg-ink-2 p-6 text-center shadow-[var(--shadow-float)]" onClick={(e) => e.stopPropagation()}>
-        <p className="text-xl font-bold leading-snug">{message}</p>
-        <div className="mt-6 flex justify-center gap-3">
+      <div className="m-scale-in w-full max-w-sm rounded-[var(--radius-card)] bg-ink-2 p-6" onClick={(e) => e.stopPropagation()}>
+        <p className="font-display text-3xl font-extrabold leading-tight">{message}</p>
+        <div className="mt-6 grid gap-2.5">
           <button
-            className={`ui-press min-h-14 flex-1 rounded-[var(--radius-ctl)] px-5 text-lg font-extrabold ${danger ? "bg-danger text-white" : "bg-gold text-on-accent"}`}
+            className={`ui-press font-display min-h-16 rounded-[var(--radius-ctl)] px-5 text-2xl font-bold ${danger ? "bg-danger text-white" : "bg-gold text-on-accent"}`}
             autoFocus
             onClick={onConfirm}
           >
             {confirmLabel}
           </button>
-          <button className="ui-press min-h-14 flex-1 rounded-[var(--radius-ctl)] border border-line px-5 text-lg font-bold text-txt hover:bg-ink-3" onClick={onCancel}>
+          <button className="ui-press font-display min-h-14 rounded-[var(--radius-ctl)] border-2 border-line px-5 text-xl font-bold text-txt hover:bg-ink-3" onClick={onCancel}>
             {cancelLabel}
           </button>
         </div>
         {extraLabel && onExtra && (
-          <button className="ui-press mt-3 min-h-12 w-full rounded-[var(--radius-ctl)] px-5 font-bold text-txt-dim underline hover:bg-ink-3" onClick={onExtra} data-testid="confirm-extra">
+          <button className="ui-press mt-3 min-h-12 w-full rounded-[var(--radius-ctl)] px-5 text-lg font-semibold text-txt-dim underline underline-offset-4 hover:bg-ink-3" onClick={onExtra} data-testid="confirm-extra">
             {extraLabel}
           </button>
         )}

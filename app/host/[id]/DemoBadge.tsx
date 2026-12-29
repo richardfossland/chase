@@ -30,15 +30,12 @@ export default function DemoBadge({ sessionId }: { sessionId: string }) {
   const botLeft = Math.max(0, Math.ceil((started + DEMO_MAX_MS - now) / 60000));
   const endLeft = Math.max(0, Math.ceil((started + DEMO_END_MS - now) / 60000));
   return (
-    <div
-      className="host-float pointer-events-auto flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 self-start rounded-2xl px-4 py-2 text-sm font-bold"
-      data-testid="demo-badge"
-    >
-      <span className="rounded-full bg-gold px-2.5 py-0.5 text-xs font-black text-on-accent">{d.badge}</span>
-      <span className="text-txt-dim">{botsOn ? d.running(botLeft, endLeft) : d.stopped}</span>
+    <div className="flex min-h-12 items-center gap-3 border-b border-line bg-ink-3 px-4 py-1" data-testid="demo-badge" title={botsOn ? d.running(botLeft, endLeft) : undefined}>
+      <span className="font-display rounded-md bg-gold px-2 text-lg font-bold text-on-accent">{d.badge}</span>
+      <span className="min-w-0 flex-1 truncate font-semibold">{botsOn ? d.left(botLeft) : d.stopped}</span>
       {botsOn && (
         <button
-          className="ui-press min-h-8 rounded-full px-2 font-extrabold text-txt underline"
+          className="ui-press font-display min-h-12 px-2 text-lg font-bold underline underline-offset-4"
           onClick={() => {
             stopDemoBots();
             setBotsOn(false);

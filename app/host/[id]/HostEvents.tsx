@@ -41,15 +41,15 @@ export function EventChip({ snap, onOpen }: { snap: Snapshot; onOpen: () => void
   if ((!ev || ev.done) && !pending) return null;
   return (
     <button
-      className="ui-press m-drop-in pointer-events-auto flex min-h-12 w-full items-center gap-3 rounded-2xl bg-gold px-4 py-2 text-left text-sm font-black text-on-accent shadow-[var(--shadow-float)] hover:bg-gold-light"
+      className="ui-press m-drop-in font-display pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl border-2 border-on-accent bg-warn px-3.5 py-2 text-left text-lg font-bold text-on-accent"
       onClick={onOpen}
       data-testid="event-chip"
     >
       <IconZap size={18} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate">
-        {ev && !ev.done ? `${e.kinds[ev.kind]} · ${e.entries(ev.entries.filter((x) => x.state !== "pending").length)}` : e.pendingTitle(pending)}
+        {ev && !ev.done ? `${e.kinds[ev.kind]}, ${e.entries(ev.entries.filter((x) => x.state !== "pending").length)}` : e.pendingTitle(pending)}
       </span>
-      {ev && !ev.done && <span className="font-mono tabular-nums">{formatClock(left)}</span>}
+      {ev && !ev.done && <span className="tabular-nums">{formatClock(left)}</span>}
       {pending > 0 && ev && !ev.done && <span className="rounded-full bg-white/80 px-2 py-0.5 text-on-accent">{pending}</span>}
     </button>
   );
@@ -79,18 +79,18 @@ export function EventSheet({ snap, hs }: { snap: Snapshot; hs: HostSession }) {
       {running ? (
         <RunningEvent ev={running} serverNow={snap.server_now} onStop={() => void run("event_stop")} />
       ) : kinds.length ? (
-        <div className="m-stagger grid gap-2">
+        <div className="m-stagger grid grid-cols-2 gap-2.5">
           {kinds.map((k: EventKind, i) => (
             <button
               key={k}
               disabled={busy}
               style={{ "--i": i } as React.CSSProperties}
-              className="ui-press min-h-16 rounded-2xl bg-ink px-4 py-3.5 text-left hover:bg-ink-3 disabled:opacity-50"
+              className="ui-press flex min-h-24 flex-col justify-start rounded-xl border-2 border-line px-3.5 py-3 text-left hover:border-txt disabled:opacity-50"
               onClick={() => void run("event_start", { kind: k })}
               data-testid={`event-${k}`}
             >
-              <span className="block text-lg font-black leading-tight">{e.kinds[k]}</span>
-              <span className="mt-0.5 block text-sm text-txt-dim">{e.hostDesc[k]}</span>
+              <span className="font-display block text-xl font-bold leading-tight">{e.kinds[k]}</span>
+              <span className="mt-1 block text-[0.95rem] leading-snug text-txt-dim">{e.hostDesc[k]}</span>
             </button>
           ))}
         </div>
@@ -99,18 +99,18 @@ export function EventSheet({ snap, hs }: { snap: Snapshot; hs: HostSession }) {
       )}
 
       {pending.length > 0 && (
-        <div className="m-rise-in rounded-2xl border border-gold/60 bg-gold/10 p-4">
+        <div className="m-rise-in rounded-2xl bg-ink-3 p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-black">{e.pendingTitle(pending.length)}</p>
-            <button className={buttonClass("primary", "sm", "min-h-12")} onClick={() => void run("mission_confirm")} data-testid="confirm-all">
+            <p className="font-display text-xl font-bold leading-tight">{e.pendingTitle(pending.length)}</p>
+            <button className={buttonClass("dark", "md", "flex-none")} onClick={() => void run("mission_confirm")} data-testid="confirm-all">
               {e.confirmAll}
             </button>
           </div>
           <ul className="mt-3 space-y-1.5">
             {pending.map((p) => (
-              <li key={p.player_id} className="host-join flex items-center justify-between gap-2 rounded-xl bg-ink-2 py-1.5 pr-1.5 pl-3">
-                <span className="truncate font-bold">{p.nickname}</span>
-                <button className={buttonClass("ok", "sm", "min-h-12")} onClick={() => void run("mission_confirm", { player_id: p.player_id })}>
+              <li key={p.player_id} className="host-join flex items-center justify-between gap-2">
+                <span className="font-display truncate text-lg font-semibold">{p.nickname}</span>
+                <button className={buttonClass("secondary", "md", "px-4")} onClick={() => void run("mission_confirm", { player_id: p.player_id })}>
                   <IconCheck size={16} />
                   {e.confirm}
                 </button>
@@ -121,9 +121,9 @@ export function EventSheet({ snap, hs }: { snap: Snapshot; hs: HostSession }) {
       )}
 
       {snap.events_every_s > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl bg-ink py-2 pr-2 pl-4">
-          <span className="text-sm font-bold">{e.autoState(snap.events_auto, snap.events_every_s)}</span>
-          <button className={buttonClass("secondary", "sm", "min-h-12")} onClick={() => void run("events_auto", { on: !snap.events_auto })}>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+          <span className="font-display text-lg font-semibold">{e.autoState(snap.events_auto, snap.events_every_s)}</span>
+          <button className={buttonClass("secondary", "md", "flex-none")} onClick={() => void run("events_auto", { on: !snap.events_auto })}>
             {snap.events_auto ? e.autoOff : e.autoOn}
           </button>
         </div>
@@ -136,27 +136,27 @@ function RunningEvent({ ev, serverNow, onStop }: { ev: HostEventView; serverNow:
   const left = useLeftS(ev.ends_at, serverNow);
   const made = ev.entries.filter((x) => x.state !== "pending");
   return (
-    <div className="m-rise-in rounded-2xl bg-ink p-5">
+    <div className="m-rise-in rounded-2xl border-2 border-txt bg-warn p-5 text-on-accent">
       <div className="flex items-center justify-between">
-        <p className="text-lg font-black">{e.kinds[ev.kind]}</p>
-        <p className="font-mono text-2xl font-black tabular-nums">{formatClock(left)}</p>
+        <p className="font-display text-2xl font-black">{e.kinds[ev.kind]}</p>
+        <p className="font-display text-4xl font-black tabular-nums">{formatClock(left)}</p>
       </div>
       {ev.kind === "mission" && (ev.mission_text || ev.mission !== null) && (
-        <p className="mt-1 font-bold text-gold-text">{ev.mission_text ?? e.missions[ev.mission!]}</p>
+        <p className="mt-1 text-lg font-bold">{ev.mission_text ?? e.missions[ev.mission!]}</p>
       )}
-      <p className="mt-1 text-sm text-txt-dim">{e.hostDesc[ev.kind]}</p>
+      <p className="mt-1 font-medium">{e.hostDesc[ev.kind]}</p>
       {made.length > 0 && (
-        <ol className="mt-3 space-y-1 text-sm">
+        <ol className="mt-3 space-y-1">
           {made.map((x) => (
-            <li key={x.player_id} className="host-join flex justify-between gap-2 rounded-xl bg-ink-2 px-3 py-1.5">
+            <li key={x.player_id} className="host-join flex justify-between gap-2 rounded-lg bg-white px-3 py-1.5">
               <span className="font-bold">{x.place ? `${x.place}. ` : ""}{x.nickname}</span>
-              <span className="font-bold text-ok-text tabular-nums">+{x.points}{x.powerup ? ` · ${e.powerups[x.powerup]}` : ""}</span>
+              <span className="font-bold tabular-nums">+{x.points}{x.powerup ? `, ${e.powerups[x.powerup]}` : ""}</span>
             </li>
           ))}
         </ol>
       )}
       <button
-        className={cx("ui-press mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-ctl)] bg-danger/10 font-black text-danger-text hover:bg-danger/15")}
+        className={cx("ui-press mt-5 flex min-h-12 w-full items-center justify-center gap-2 font-display rounded-[var(--radius-ctl)] bg-white text-lg font-bold text-danger")}
         onClick={onStop}
       >
         <IconStop size={16} />

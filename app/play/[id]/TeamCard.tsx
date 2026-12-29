@@ -53,11 +53,11 @@ function hillLine(team: TeamView, hill: HillView, fix: Fix | null, offsetMs: num
 // 0013 Stafett: my baton (post or base) with an arrow, legs per team, my legs.
 function relayLine(team: TeamView, course: RelayCourse, me: RelayView | null, fix: Fix | null) {
   const rl = no.relay;
-  const legs = team.palette.map((p) => `${p.name} ${course.legs[String(p.n)] ?? 0}`).join(" · ");
-  const status = me && me.legs > 0 ? `${legs} · ${rl.myLegs(me.legs)}` : legs;
+  const legs = team.palette.map((p) => `${p.name} ${course.legs[String(p.n)] ?? 0}`).join(", ");
+  const status = me && me.legs > 0 ? `${legs}, ${rl.myLegs(me.legs)}` : legs;
   if (!me || me.post === null || !me.target) {
     const runners = me?.runners.map((r) => r.nickname).join(", ");
-    return { head: rl.wait, status: runners ? `${rl.runners(runners)} · ${status}` : status, dir: null, near: null };
+    return { head: rl.wait, status: runners ? `${rl.runners(runners)}, ${status}` : status, dir: null, near: null };
   }
   const d = dirTo(fix, me.target);
   return {
@@ -96,7 +96,7 @@ export function TeamStrip({
   const turn = useTurn(obj?.dir?.deg ?? 0);
   return (
     <div
-      className="m-drop-in mx-4 mb-2 rounded-2xl border-2 bg-black/50 px-4 py-3 text-white shadow-[var(--shadow-card)]"
+      className="m-drop-in mb-2 rounded-xl border-2 bg-skog px-4 py-3 text-white"
       style={{ borderColor: team.color }}
       role="status"
       data-testid="team-strip"
@@ -104,7 +104,7 @@ export function TeamStrip({
       <div className="flex items-center gap-2 text-sm font-black">
         <span className="inline-block size-4 flex-none rounded-full border-2 border-white/70" style={{ background: team.color }} aria-hidden />
         <span>{tt.team(team.name)}</span>
-        <span className="opacity-80">· {tt.place(team.rank, team.of)}</span>
+        <span className="text-lys">{tt.place(team.rank, team.of)}</span>
         <span key={team.points} className="m-bump ml-auto inline-block tabular-nums opacity-90">
           {tt.points(team.points)}
         </span>
@@ -120,7 +120,7 @@ export function TeamStrip({
             <p key={obj.head} className="m-rise-in text-xl font-black leading-tight">
               {obj.head}
             </p>
-            {obj.status && <p className="text-sm font-bold opacity-85">{obj.status}</p>}
+            {obj.status && <p className="text-base font-semibold leading-tight text-lys">{obj.status}</p>}
           </div>
           {obj.near && <p className="flex-none text-right text-base font-black tabular-nums">{obj.near}</p>}
         </div>
@@ -137,7 +137,7 @@ export function TeamMsgBar({ busy, onSend }: { busy: boolean; onSend: (k: TeamMs
         <button
           key={k}
           disabled={busy}
-          className="ui-press flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border border-white/40 bg-black/35 px-1 py-1.5 text-xs font-black text-white disabled:opacity-40"
+          className="ui-press flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 font-display rounded-xl bg-skog-3 px-1 py-1.5 text-sm leading-tight font-bold text-white disabled:opacity-40"
           onClick={() => onSend(k)}
           data-testid={`team-msg-${k}`}
         >

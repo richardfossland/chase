@@ -20,5 +20,5 @@ export const IconRelay = icon(<path d="M4 17l9-9M11 6l2-2 7 7-2 2M7 20l-3-3M14 1
 export const IconFox = icon(<path d="M4 4l4 5h8l4-5v8a8 8 0 01-16 0V4zM9.5 13v.5M14.5 13v.5M11 17h2" />);
 
 /** Static SVG markup for the draggable assembly-point marker (created outside React). */
-export const FLAG_SVG =
-  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg>';
+export const ASSEMBLY_SVG =
+  '<svg viewBox="0 0 48 48" width="48" height="48" fill="#fff" stroke="currentColor" aria-hidden="true"><circle cx="24" cy="24" r="20" stroke-width="3.5"/><circle cx="24" cy="24" r="12" stroke-width="3"/></svg>';

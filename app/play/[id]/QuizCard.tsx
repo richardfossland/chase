@@ -29,9 +29,9 @@ export function QuizCard({
   // The tapped answer lights up at once; the result flash (riktig/feil) comes from the server's reply.
   const [picked, setPicked] = useState<number | null>(null);
   return (
-    <div className="m-sheet-in absolute inset-x-3 bottom-28 z-30 rounded-3xl border-2 border-gold bg-ink-2 p-5 text-txt shadow-[var(--shadow-float)]" role="dialog" data-testid="quiz-card">
+    <div className="m-sheet-in absolute inset-x-3 bottom-28 z-30 rounded-2xl border-2 border-gold bg-ink-2 p-5 text-txt shadow-[var(--shadow-float)]" role="dialog" data-testid="quiz-card">
       <div className="flex items-center justify-between font-black text-gold-text">
-        <span className="flex items-center gap-2 text-sm uppercase tracking-wider">
+        <span className="flex items-center gap-2 font-display text-xl">
           <IconHelp size={20} />
           {q.title}
         </span>
@@ -48,7 +48,7 @@ export function QuizCard({
             disabled={busy || picked !== null || left === 0}
             style={{ "--i": i } as React.CSSProperties}
             className={cx(
-              "ui-press min-h-16 rounded-2xl border-2 px-5 py-3.5 text-left text-lg font-black transition-[background-color,border-color,opacity,transform]",
+              "ui-press min-h-16 rounded-xl border-2 px-5 py-3.5 text-left text-lg font-black transition-[background-color,border-color,opacity,transform]",
               picked === i ? "border-gold bg-gold text-on-accent" : "border-transparent bg-ink-3",
               picked !== null && picked !== i && "opacity-40",
               picked === null && "disabled:opacity-50",

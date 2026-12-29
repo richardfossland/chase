@@ -18,7 +18,7 @@ const tt = no.teams;
 const th = no.teams.host;
 
 function teamText(color: string) {
-  return color === "#f5b800" ? "#111827" : "#ffffff";
+  return color === "#f5b800" ? "#10251d" : "#ffffff";
 }
 
 /** Live team points + the round objective, under the alarms (rule 4). */
@@ -30,22 +30,22 @@ export function TeamsChip({ snap, onOpen }: { snap: Snapshot; onOpen: () => void
   const nameOf = (n: number | null) => teams.find((t) => t.n === n)?.name ?? null;
   let obj: string | null = null;
   if (live && r?.flags?.length) {
-    obj = th.flags(teams.map((t) => `${t.name} ${r.flags!.filter((f) => f.owner === t.n).length}`).join(" · "));
+    obj = th.flags(teams.map((t) => `${t.name} ${r.flags!.filter((f) => f.owner === t.n).length}`).join(", "));
   } else if (live && r?.hill) obj = th.hill(nameOf(r.hill.holder));
   return (
     <button
-      className="host-float ui-press m-drop-in pointer-events-auto min-h-12 w-full rounded-2xl px-2.5 py-2 text-left"
+      className="ui-press m-drop-in pointer-events-auto max-w-full rounded-xl text-left"
       onClick={onOpen}
       data-testid="teams-chip"
     >
       <div className="flex flex-wrap gap-1.5">
         {teams.map((t) => (
-          <span key={t.n} className="rounded-full px-3 py-1 text-sm font-black tabular-nums shadow-sm" style={{ background: t.color, color: teamText(t.color) }}>
+          <span key={t.n} className="font-display rounded-lg border-2 border-white px-3 py-1 text-lg font-bold tabular-nums" style={{ background: t.color, color: teamText(t.color) }}>
             {t.name} {t.points}
           </span>
         ))}
       </div>
-      {obj && <p className="mt-1.5 px-1 text-xs font-bold text-txt-dim">{obj}</p>}
+      {obj && <p className="font-display mt-1.5 inline-block rounded-lg border-2 border-txt bg-ink-2 px-2.5 py-0.5 font-semibold">{obj}</p>}
     </button>
   );
 }
@@ -80,19 +80,19 @@ export function TeamsSheet({ snap, hs, onSelect }: { snap: Snapshot; hs: HostSes
       </div>
       {err && <p className="m-drop-in rounded-2xl bg-warn/20 px-4 py-2.5 text-sm font-bold text-warn-text">{err}</p>}
       {teams.map((t) => (
-        <div key={t.n} className="m-rise-in rounded-2xl border border-line bg-ink-2 p-4 shadow-[var(--shadow-card)]" style={{ borderLeft: `6px solid ${t.color}` }}>
-          <p className="flex items-center gap-2 font-black">
-            <span className="inline-block h-4 w-4 rounded-full" style={{ background: t.color }} aria-hidden />
-            {tt.team(t.name)}
-            <span className="ml-auto text-sm tabular-nums text-txt-dim">
-              {th.members(t.members)} · {t.points} p
-            </span>
-          </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
+        <div key={t.n} className="overflow-hidden rounded-2xl border-2 border-txt">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5" style={{ background: t.color, color: teamText(t.color) }}>
+            <div>
+              <p className="font-display text-2xl font-extrabold leading-tight">{tt.team(t.name)}</p>
+              <p className="font-medium">{th.members(t.members)}</p>
+            </div>
+            <span className="font-display text-4xl font-black tabular-nums">{t.points}</span>
+          </div>
+          <div className="flex flex-wrap gap-2 p-3">
             {snap.players
               .filter((p) => teamOf[p.id] === t.n)
               .map((p) => (
-                <button key={p.id} className="ui-press min-h-12 rounded-full bg-ink px-4 text-sm font-bold hover:bg-ink-3" onClick={() => onSelect(p.id)}>
+                <button key={p.id} className="ui-press font-display min-h-12 rounded-xl bg-ink-3 px-3.5 text-lg font-semibold" onClick={() => onSelect(p.id)}>
                   {p.nickname}
                 </button>
               ))}
@@ -115,13 +115,13 @@ export function TeamMoveRow({ p, snap, hs }: { p: HostPlayer; snap: Snapshot; hs
   const mine = snap.team_of?.[p.id];
   return (
     <div data-testid="team-move">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-txt-dim">{th.move}</p>
+      <p className="font-display text-lg font-bold">{th.move}</p>
       <div className="mt-1.5 grid grid-cols-4 gap-1.5">
         {teams.map((t) => (
           <button
             key={t.n}
             disabled={t.n === mine}
-            className="ui-press min-h-12 rounded-xl text-sm font-black shadow-sm disabled:ring-[3px] disabled:ring-txt disabled:ring-offset-2 disabled:ring-offset-ink-2"
+            className="ui-press font-display min-h-12 rounded-xl text-lg font-bold disabled:ring-[3px] disabled:ring-txt disabled:ring-offset-2 disabled:ring-offset-ink-2"
             style={{ background: t.color, color: teamText(t.color) }}
             onClick={() => void hs.act("team_set", { player_id: p.id, team: t.n })}
             aria-pressed={t.n === mine}

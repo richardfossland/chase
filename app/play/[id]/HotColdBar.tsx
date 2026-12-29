@@ -107,7 +107,7 @@ export function HotColdBar({
             key={k}
             disabled={busy || left > 0 || waiting}
             title={k === "sniff" ? h.sniffHelp(HOTCOLD.sniff_m) : h.thermoHelp}
-            className="ui-press flex min-h-12 items-center gap-2 rounded-full border-2 border-white/70 bg-black/45 px-4 text-base font-black text-white disabled:opacity-40"
+            className="ui-press flex min-h-12 items-center gap-2 font-display rounded-xl border-2 border-lys bg-skog-2 px-4 text-base font-black text-white disabled:opacity-40"
             onClick={() => void use(k)}
             data-testid={`hotcold-${k}`}
           >
@@ -116,7 +116,7 @@ export function HotColdBar({
           </button>
         ))}
         {err && (
-          <span className="rounded-full bg-black/55 px-3 py-2 text-sm font-black text-white" role="alert">
+          <span className="rounded-xl bg-skog-2 px-3 py-2 text-sm font-black text-white" role="alert">
             {err}
           </span>
         )}
@@ -124,8 +124,8 @@ export function HotColdBar({
       {shown && !safetyActive && (
         <div
           key={shown.id}
-          className={`pointer-events-none fixed inset-x-4 top-28 bottom-36 z-40 flex rounded-3xl flex-col items-center justify-center text-center text-white ${
-            shown.good === true ? "bg-ok/85" : shown.good === false ? "bg-black/75" : "bg-black/60"
+          className={`pointer-events-none fixed inset-x-4 top-28 bottom-36 z-40 flex rounded-xl flex-col items-center justify-center text-center text-white ${
+            shown.good === true ? "bg-ok/95" : shown.good === false ? "bg-skog/95" : "bg-skog-2/95"
           }`}
           role="status"
           data-testid="hotcold-answer"

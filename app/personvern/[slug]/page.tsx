@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { IconArrowLeft } from "@/lib/client/ui/icons";
+import { buttonClass } from "@/lib/client/ui/classes";
+import { IconChevronLeft } from "@/lib/client/ui/icons";
 import { LEGAL, legalDoc } from "@/lib/legal";
 import { no } from "@/lib/locale/no";
 
@@ -24,21 +25,21 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const d = legalDoc((await params).slug);
   if (!d) notFound();
   return (
-    <main className="min-h-dvh bg-white px-4 py-8 text-[#14171e] print:p-0">
-      <article className="mx-auto max-w-3xl">
+    <main className="min-h-dvh bg-ink-3 text-[#10251d] sm:px-4 sm:py-6 print:bg-white print:p-0">
+      <article className="mx-auto max-w-3xl bg-white p-5 text-lg sm:rounded-2xl sm:p-10 print:p-0 print:text-base">
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <Link href="/personvern" className="inline-flex min-h-12 items-center gap-1.5 font-bold">
-            <IconArrowLeft size={16} />
+          <Link href="/personvern" className={buttonClass("soft", "md")}>
+            <IconChevronLeft size={20} />
             {l.back}
           </Link>
           <PrintButton label={l.print} />
         </div>
-        <p className="mt-6 rounded-lg border-2 border-dashed border-[#b45309] px-3 py-2 text-sm font-bold text-[#b45309]">{l.draft}</p>
-        <h1 className="mt-4 text-3xl font-black">{d.title}</h1>
-        <p className="mt-3 text-lg">{d.lead}</p>
+        <p className="mt-6 rounded-xl bg-warn px-4 py-3 font-semibold">{l.draft}</p>
+        <h1 className="mt-5 text-4xl font-black">{d.title}</h1>
+        <p className="mt-3 text-xl leading-snug">{d.lead}</p>
         {d.sections.map((s) => (
-          <section key={s.h} className="mt-6 break-inside-avoid">
-            <h2 className="text-xl font-black">{s.h}</h2>
+          <section key={s.h} className="mt-8 break-inside-avoid">
+            <h2 className="text-2xl font-black">{s.h}</h2>
             {s.p?.map((x) => (
               <p key={x} className="mt-2 leading-relaxed">
                 {x}

@@ -8,7 +8,8 @@ const KARTVERKET_ATTRIBUTION =
 
 export type BaseMap = "topo" | "topograatone";
 
-export function kartverketStyle(layer: BaseMap = "topo"): StyleSpecification {
+/** `soft`: the colour map, faded so posts and the boundary stand out in sunlight (pupil phones). */
+export function kartverketStyle(layer: BaseMap = "topo", soft = false): StyleSpecification {
   return {
     version: 8,
     sources: {
@@ -21,7 +22,7 @@ export function kartverketStyle(layer: BaseMap = "topo"): StyleSpecification {
         attribution: KARTVERKET_ATTRIBUTION,
       },
     },
-    layers: [{ id: "kartverket", type: "raster", source: "kartverket" }],
+    layers: [{ id: "kartverket", type: "raster", source: "kartverket", ...(soft ? { paint: { "raster-saturation": -0.25, "raster-brightness-min": 0.32, "raster-contrast": -0.05 } } : {}) }],
   };
 }
 
