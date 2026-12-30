@@ -4,12 +4,17 @@
 // calm. Over the session room socket when the bootstrap offers one and it is
 // ready, otherwise HTTP (api.tick) exactly as before. Safety first: whenever the
 // socket is not ready the HTTP path takes over at once.
+//
+// Without a fresh fix there is nothing to report, but the pupil must still see the
+// breather, the gathering and the ceremony: then the screen is fetched on its own
+// (api.view, ADR-043). That is no sign of life, so the signal-loss alarm is unchanged.
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 
 import { ApiError, api, type TickView } from "@/lib/client/api";
 import type { Fix } from "@/lib/client/gps";
 import { LiveSocket, fixDelayMs } from "@/lib/client/live";
+import { STATUS_GAP_MS } from "@/lib/client/statusView";
 import { useChannel } from "@/lib/client/useChannel";
 import { CLOSE, type ServerMsg } from "@/lib/live/protocol";
 import { escalates, fixSafety, type FixSafety, type SafetyGeo } from "@/lib/live/urgent";
@@ -29,7 +34,6 @@ export interface LiveTickOpts {
   ended: boolean;
   kicked: boolean;
   fast: boolean;
-  hasView: boolean;
   fixRef: MutableRefObject<Fix | null>;
   hasFix: boolean;
   /** The current fix (state, not ref): a new one that escalates an alarm is sent at once. */
@@ -38,12 +42,14 @@ export interface LiveTickOpts {
   geo: SafetyGeo | null;
   takeSteps: () => number;
   onView: (v: TickView) => void;
+  /** A view fetched without a position. */
+  onStatusView: (v: TickView) => void;
   onEnded: () => void;
   onKicked: () => void;
 }
 
 export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
-  const { sessionId, playerId, token, live, ready, ended, kicked, fast, hasView, fixRef, hasFix, takeSteps, fix, geo } = o;
+  const { sessionId, playerId, token, live, ready, ended, kicked, fast, fixRef, hasFix, takeSteps, fix, geo } = o;
   const cb = useRef(o);
   useEffect(() => {
     cb.current = o;
@@ -55,12 +61,49 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [wsReady, setWsReady] = useState(false);
   const tickRef = useRef<() => void>(() => {});
+  const statusBusy = useRef(false);
+  const statusAt = useRef<number | null>(null);
+  const statusLater = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** What the server last heard from us, geofence-wise (urgent check, ADR-038). */
   const lastSafety = useRef<FixSafety | null>(null);
   const geoRef = useRef(geo);
   useEffect(() => {
     geoRef.current = geo;
   }, [geo]);
+
+  const fresh = useCallback(() => !!fixRef.current && Date.now() - fixRef.current.at <= STALE_FIX_MS, [fixRef]);
+
+  const fetchStatus = useCallback(async () => {
+    if (statusBusy.current || statusLater.current) return;
+    const wait = statusAt.current === null ? 0 : statusAt.current + STATUS_GAP_MS - Date.now();
+    if (wait > 0) {
+      // A hint right after a request must not be lost: ask again at the earliest allowed moment.
+      statusLater.current = setTimeout(() => {
+        statusLater.current = null;
+        tickRef.current();
+      }, wait);
+      return;
+    }
+    statusBusy.current = true;
+    statusAt.current = Date.now();
+    try {
+      const v = await api.view(sessionId, { playerId, token });
+      if (!fresh()) cb.current.onStatusView(v); // GPS is back: the next tick knows more
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      if (code === "ended") cb.current.onEnded();
+      else if (code === "kicked") cb.current.onKicked();
+    } finally {
+      statusBusy.current = false;
+    }
+  }, [sessionId, playerId, token, fresh]);
+  useEffect(
+    () => () => {
+      if (statusLater.current) clearTimeout(statusLater.current);
+      statusLater.current = null;
+    },
+    [fetchStatus],
+  );
 
   const httpTick = useCallback(async () => {
     const f = fixRef.current;
@@ -132,9 +175,13 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
   }, [fixRef, takeSteps]);
 
   const tickNow = useCallback(() => {
+    if (!fresh()) {
+      void fetchStatus();
+      return;
+    }
     if (wsSend()) return;
     void httpTick();
-  }, [wsSend, httpTick]);
+  }, [fresh, fetchStatus, wsSend, httpTick]);
   useEffect(() => {
     tickRef.current = tickNow;
   });
@@ -197,8 +244,8 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
 
   // First fix after «Jeg er klar»: report at once instead of waiting a full interval.
   useEffect(() => {
-    if (ready && hasFix && !hasView) tickNow();
-  }, [ready, hasFix, hasView, tickNow]);
+    if (ready && hasFix) tickNow();
+  }, [ready, hasFix, tickNow]);
 
   // Supabase hints only while we are on HTTP; the socket pushes its own.
   const onHint = useCallback(() => tickNow(), [tickNow]);

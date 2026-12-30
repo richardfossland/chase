@@ -392,7 +392,8 @@ export interface TickView {
   /** 0015: læreren har slått på talte varsler. Mangler mot gammel DB (= av). */
   voice?: boolean;
   sos: { id: string; acked: boolean } | null;
-  gather: { assembly: LatLng; distance_m: number; checked_in: boolean } | null;
+  /** distance_m is null without a fresh GPS fix (0026). */
+  gather: { assembly: LatLng; distance_m: number | null; checked_in: boolean } | null;
   messages: { id: number; at: string; text: string; private: boolean }[];
 }
 
@@ -571,6 +572,8 @@ export const api = {
     post<PlayerBootstrap>(`/api/s/${sessionId}/me`, { playerId, token }),
   tick: (sessionId: string, body: { playerId: string; token: string; lat: number; lng: number; acc: number; speed?: number | null; ts?: number; steps?: number; urgent?: boolean }) =>
     post<TickView>(`/api/s/${sessionId}/tick`, body, 6000),
+  /** 0026: the same screen without a position (no fresh GPS fix). */
+  view: (sessionId: string, body: { playerId: string; token: string }) => post<TickView>(`/api/s/${sessionId}/view`, body, 6000),
   catch: (sessionId: string, body: { playerId: string; token: string; code: string }) =>
     post<CatchResult>(`/api/s/${sessionId}/catch`, body, 8000),
   qr: (sessionId: string, body: { playerId: string; token: string; code: string }) =>

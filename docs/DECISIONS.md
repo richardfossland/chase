@@ -804,3 +804,15 @@ Tester: `test/live-urgent.test.ts` (terskler, eskalering, wire-format) og `test/
 **Uendret:** database, API, regler, varsler og terskler.
 
 **Ikke gjort:** ekte iPhone i sollys og projektor (PILOT.md).
+
+## ADR-043 — Elev uten GPS: skjermen hentes uten posisjon (2026-12-30)
+
+**Funn:** Elevskjermen fikk bare ny tilstand som svar på en posisjon. Uten fersk GPS i 15 s (gymsal, tunnel, avslått posisjon) fikk eleven verken pustepause, samling, premier eller beskjeder fra læreren.
+
+**Beslutning (0026):** ny `chase.player_view` og `POST /api/s/[id]/view`. Telefonen bruker den bare når den mangler en fersk posisjon, høyst hvert 3. sekund og når serveren sier at noe er endret.
+- Samme svarform som `tick`, uten alt som regnes ut fra hvor eleven står (radar, nærhet, sone, avstand). I samme runde beholder klienten det siste ekte svaret om sone og hendelse, men aldri «noen er nær» (`lib/client/statusView.ts`).
+- **Ikke et livstegn (regel 4):** skriver aldri til `player_live`, `last_tick_at` eller `alarms`. Signaltap varsles som før, og et «utenfor»-varsel ryddes bare av en ekte posisjon.
+- Ingen auto-innsjekk ved samling. Læreren krysser av.
+- Avslått posisjon: hjelpen for å slå den på dekker fortsatt skjermen i lobby og runde, men ikke ved pause, pustepause, samling og premier.
+
+**Uendret:** `tick`, `tick_batch`, `chase-live` og alle terskler.
