@@ -67,7 +67,7 @@ export default function PrintSheet({ areaId }: { areaId: string }) {
               key={post.code}
               className="flex break-inside-avoid flex-col items-center justify-center rounded-2xl border-[3px] border-[#10251d] bg-white p-4 text-center text-[#10251d] print:float-left print:box-border print:h-[calc(50vh-1px)] print:w-1/2 print:rounded-none print:border-2"
             >
-              <p className="flex items-center gap-3 text-5xl font-black">
+              <p className="flex items-center gap-3 text-3xl font-black whitespace-nowrap sm:text-5xl print:text-5xl">
                 <Skjerm size={42} />
                 {p.card(n)}
               </p>

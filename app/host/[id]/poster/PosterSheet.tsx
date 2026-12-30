@@ -59,7 +59,7 @@ export default function PosterSheet({ sessionId }: { sessionId: string }) {
               key={c.code}
               className="flex break-inside-avoid flex-col items-center justify-center rounded-2xl border-[3px] border-[#10251d] bg-white p-4 text-center text-[#10251d] print:h-[33vh] print:rounded-none print:border-2"
             >
-              <p className="mb-2 flex items-center gap-3 text-4xl font-black">
+              <p className="mb-2 flex items-center gap-3 text-3xl font-black whitespace-nowrap sm:text-4xl print:text-4xl">
                 <Skjerm size={34} />
                 {p.card(c.n)}
               </p>

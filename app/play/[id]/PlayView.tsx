@@ -832,6 +832,12 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
 
   // Safety tones (danger, outside) switch instantly: no colour fade, no entrance animation.
   const safetyTone = tone === "danger" || tone === "outside";
+  // Rule 4: my code and the scanners fill the screen, so they close the moment there is danger or the round stops.
+  if ((showCode || scanning || catching) && (safetyTone || status !== "live")) {
+    setShowCode(false);
+    setScanning(false);
+    setCatching(false);
+  }
   const closeAlert = hunterAlert(tag, !!immuneLeft);
   const flashSoon = status === "live" ? soonestFlash(posts, now, offsetMs) : null;
   const bestStreak = bestStreakS(view?.live ?? view?.stats);
@@ -1103,7 +1109,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
             {t.catchBtn}
           </button>
         )}
-        {isPrey && tag?.code && !cover && (
+        {isPrey && tag?.code && !cover && !showCode && (
           <button
             className="ui-press font-display flex min-h-[4.5rem] w-full items-center justify-center gap-3 rounded-xl border-2 border-white bg-prey px-5 text-2xl font-extrabold text-white"
             onClick={() => setShowCode(true)}
@@ -1214,15 +1220,15 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       )}
       {showCode && isPrey && tag?.code && (
         <button
-          className="m-scale-in absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-white p-6 text-center text-on-accent"
+          className="m-fade-in absolute inset-0 z-[14] flex flex-col items-center justify-center gap-3 bg-white p-6 pb-32 text-center text-on-accent"
           onClick={() => setShowCode(false)}
           data-testid="code-sheet"
         >
           <p className="text-2xl font-black">{t.yourCode}</p>
-          <QRCode value={catchQr(tag.code)} size={260} />
-          <p className="font-display pl-[0.08em] text-[8rem] font-black leading-none tracking-[0.08em] tabular-nums">{tag.code}</p>
+          <QRCode value={catchQr(tag.code)} size={240} />
+          <p className="font-display pl-[0.08em] text-[7rem] font-black leading-none tracking-[0.08em] tabular-nums">{tag.code}</p>
           <p className="text-xl font-semibold text-[#4a6056]">{t.codeHint}</p>
-          <span className="font-display mt-4 grid min-h-16 w-full max-w-sm place-items-center rounded-xl bg-prey text-xl font-bold text-white">{no.qr.page.toGame}</span>
+          <span className="font-display mt-2 grid min-h-16 w-full max-w-sm place-items-center rounded-xl bg-prey text-xl font-bold text-white">{no.qr.page.toGame}</span>
         </button>
       )}
 

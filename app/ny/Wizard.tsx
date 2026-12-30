@@ -491,7 +491,9 @@ export default function Wizard() {
       // Layout sizes, not getBoundingClientRect() of the sheet: its slide-in
       // animation is a transform, which would make the footprint look smaller.
       const parent = el.parentElement;
-      if (!parent) return;
+      // Hidden or on its way out (the session was just created): MapLibre throws on a 0×0 map.
+      const box = m.getContainer();
+      if (!parent || !box.clientWidth || !box.clientHeight || !el.offsetHeight) return;
       const pr = parent.getBoundingClientRect();
       const cs = getComputedStyle(parent);
       const wide = window.matchMedia("(min-width: 1024px)").matches;
