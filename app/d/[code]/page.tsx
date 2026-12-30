@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { IconArrowLeft } from "@/lib/client/ui/icons";
+import { LostMap, Skjerm } from "@/lib/client/ui/brand";
+import { buttonClass } from "@/lib/client/ui/classes";
 import { AreaThumb } from "@/lib/client/AreaThumb";
 import type { SharePreview } from "@/lib/client/api";
 import { planSummary } from "@/lib/client/planSummary";
@@ -18,10 +19,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Delt opplegg — Chase", robots: { index: false, follow: false } };
 
 const s = no.share;
-// Server component: lib/client/ui is a client module, so the card look is spelled out here.
-const card = "rounded-[var(--radius-card)] bg-ink-2 p-6 shadow-[var(--shadow-card)]";
-const backLink =
-  "ui-press inline-flex min-h-12 items-center rounded-[var(--radius-ctl)] border border-line bg-ink-2 px-5 font-extrabold hover:bg-ink-3";
+const h2 = "text-2xl font-extrabold";
 
 export default async function SharePage({ params }: { params: Promise<{ code: string }> }) {
   const { code: raw } = await params;
@@ -31,13 +29,15 @@ export default async function SharePage({ params }: { params: Promise<{ code: st
 
   if (!share) {
     return (
-      <main className="m-rise-in mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-4 py-12">
-        <p className="text-sm font-bold tracking-[0.18em] text-gold-text uppercase">{s.title}</p>
-        <p className={`${card} mt-4 font-bold`}>{s.notFound}</p>
-        <Link href="/" className={`${backLink} mt-6 self-start`}>
-          <IconArrowLeft size={18} className="mr-2" />
-          {no.common.home}
-        </Link>
+      <main className="flex min-h-dvh flex-col">
+        <LostMap />
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-10 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <h1 className="text-5xl leading-none font-extrabold">{s.title}</h1>
+          <p className="mt-3 text-xl leading-snug text-txt-dim">{s.notFound}</p>
+          <Link href="/" className={buttonClass("primary", "xl", "mt-auto")}>
+            {no.common.home}
+          </Link>
+        </div>
       </main>
     );
   }
@@ -45,72 +45,71 @@ export default async function SharePage({ params }: { params: Promise<{ code: st
   const sum = planSummary(share.plan);
   const modes = no.wizard.playlist.modes;
   return (
-    <main className="mx-auto max-w-xl px-4 pt-10 pb-24">
-      <div className="m-rise-in">
-        <p className="text-sm font-bold tracking-[0.18em] text-gold-text uppercase">{s.title}</p>
-        <h1 className="mt-2 text-4xl font-black tracking-tight break-words">{share.name}</h1>
-        <p className="mt-2 text-lg text-txt-dim">{s.lead}</p>
-      </div>
-
-      <div className="m-stagger">
-      <section className={`${card} mt-10`} style={{ "--i": 0 } as React.CSSProperties}>
-        <h2 className="font-black">{s.rounds}</h2>
-        <ol className="mt-3 divide-y divide-line">
-          {share.plan.rounds.map((r, i) => (
-            <li key={i} className="flex justify-between gap-3 py-3 font-bold">
-              <span>
-                {i + 1}. {r.mode === "tag" ? modes[r.variant ?? "convert"] : modes[r.mode]}
-                {r.team ? ` ${no.wizard.playlist.team}` : ""}
-                {r.zone ? ` ${no.wizard.playlist.zone}` : ""}
-              </span>
-              <span className="text-txt-dim">{Math.round(r.duration_s / 60)} min</span>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-3 rounded-xl bg-ink px-3 py-2 text-sm font-semibold text-txt-dim">
-          {s.total(sum.minutes)}
-          {share.plan.teams ? ` · ${s.teams(share.plan.teams)}` : ""}
-          {share.plan.event_every_s ? ` · ${s.events(share.plan.event_every_s)}` : ""}
-        </p>
-      </section>
-
-      {share.plan.missions?.length ? (
-        <section className={`${card} mt-4`} style={{ "--i": 1 } as React.CSSProperties}>
-          <h2 className="font-black">{s.missions}</h2>
-          <ul className="mt-2 list-disc space-y-0.5 pl-5">
-            {share.plan.missions.map((m) => (
-              <li key={m}>{m}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {share.plan.quiz?.length ? (
-        <section className={`${card} mt-4`} style={{ "--i": 2 } as React.CSSProperties}>
-          <h2 className="font-black">{no.quiz.editor}</h2>
-          <p className="mt-1 text-sm text-txt-dim">
-            {no.quiz.count(share.plan.quiz.length)} · {share.plan.quiz[0].q}
+    <main className="flex min-h-dvh flex-col">
+      <header className="bg-skog px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-5 text-white">
+        <div className="mx-auto max-w-xl">
+          <p className="font-display flex items-center gap-2.5 text-lg font-bold text-lys">
+            <Skjerm size={24} />
+            {s.lead}
           </p>
+          <h1 className="mt-2 text-5xl leading-none font-extrabold break-words">{share.name}</h1>
+          <p className="mt-2 text-lg leading-snug text-lys">
+            {s.total(sum.minutes)}
+            {share.plan.teams ? `, ${s.teams(share.plan.teams)}` : ""}
+            {share.plan.event_every_s ? `, ${s.events(share.plan.event_every_s).toLowerCase()}` : ""}
+          </p>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-7 px-5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <section>
+          <h2 className={h2}>{s.rounds}</h2>
+          <ol className="mt-1 divide-y divide-line border-b border-line">
+            {share.plan.rounds.map((r, i) => (
+              <li key={i} className="font-display flex min-h-14 items-center gap-3.5 py-2 text-xl font-bold">
+                <span className="grid size-9 flex-none place-items-center border-2 border-txt text-lg">{i + 1}</span>
+                <span className="min-w-0 flex-1 leading-tight">
+                  {r.mode === "tag" ? modes[r.variant ?? "convert"] : modes[r.mode]}
+                  {r.practice ? `, ${no.wizard.playlist.practiceTag}` : ""}
+                  {r.team ? `, ${no.wizard.playlist.team}` : ""}
+                  {r.zone ? `, ${no.wizard.playlist.zone}` : ""}
+                </span>
+                <span className="text-txt-dim">{no.wizard.playlist.minutes(Math.round(r.duration_s / 60))}</span>
+              </li>
+            ))}
+          </ol>
         </section>
-      ) : null}
 
-      <section className={`${card} mt-4 flex min-h-12 items-center gap-4`} style={{ "--i": 3 } as React.CSSProperties}>
-        {share.area ? (
-          <>
-            <AreaThumb area={share.area} size={96} />
-            <div>
-              <h2 className="font-black">{s.area}</h2>
-              <p className="text-sm text-txt-dim">{no.map.area(share.area.area_m2)}</p>
+        {share.plan.missions?.length ? (
+          <section>
+            <h2 className={h2}>{s.missions}</h2>
+            <p className="mt-1 text-lg leading-snug">{share.plan.missions.join(", ")}</p>
+          </section>
+        ) : null}
+
+        {share.plan.quiz?.length ? (
+          <section>
+            <h2 className={h2}>{no.quiz.editor}</h2>
+            <p className="mt-1 text-lg leading-snug">
+              {no.quiz.count(share.plan.quiz.length)}, {share.plan.quiz[0].q}
+            </p>
+          </section>
+        ) : null}
+
+        <section>
+          <h2 className={h2}>{s.area}</h2>
+          {share.area ? (
+            <div className="mt-2 flex items-center gap-4">
+              <AreaThumb area={share.area} size={96} />
+              <p className="font-display text-xl font-bold">{no.map.area(share.area.area_m2)}</p>
             </div>
-          </>
-        ) : (
-          <p className="text-sm text-txt-dim">{s.noArea}</p>
-        )}
-      </section>
+          ) : (
+            <p className="mt-1 text-lg leading-snug">{s.noArea}</p>
+          )}
+        </section>
 
+        <ShareActions code={share.code} />
       </div>
-
-      <ShareActions code={share.code} />
     </main>
   );
 }

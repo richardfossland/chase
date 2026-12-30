@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { buttonClass } from "@/lib/client/ui/classes";
 import { no } from "@/lib/locale/no";
 import { QUIZ_PACK_SUBJECTS, filterQuizPacks } from "@/lib/quizPacks";
 import { parseQuizText, quizToText, type QuizItem } from "@/lib/rules/quiz";
@@ -49,15 +50,15 @@ export function QuizEditor(props: {
     set(quizToText(items));
     setReadyOpen(false);
   };
-  const btn = "ui-press min-h-12 rounded-[var(--radius-ctl)] border border-line bg-ink-2 px-3 text-sm font-bold hover:bg-ink-3 disabled:opacity-40";
+  const btn = buttonClass("soft", "md", "px-4");
   const field =
-    "w-full min-h-12 rounded-[var(--radius-ctl)] border border-line bg-ink px-4 py-2.5 outline-none transition-[border-color,box-shadow] duration-[var(--dur-1)] focus:border-gold-deep focus:ring-4 focus:ring-gold/20";
+    "w-full min-h-12 rounded-[var(--radius-ctl)] border-2 border-txt bg-ink px-3.5 py-2.5 text-lg outline-none focus:ring-4 focus:ring-gold/40";
   return (
     <div data-testid="quiz-editor">
       {!props.compact && (
         <>
           <p className="text-sm font-semibold">{q.editor}</p>
-          <p className="text-xs text-txt-dim">{q.editorLead}</p>
+          <p className="text-base text-txt-dim">{q.editorLead}</p>
         </>
       )}
       {props.ready && (
@@ -66,13 +67,13 @@ export function QuizEditor(props: {
             {q.ready.open}
           </button>
           {readyOpen && (
-            <div className="mt-2 rounded-[var(--radius-ctl)] border border-line p-3">
-              <p className="text-xs text-txt-dim">{q.ready.lead}</p>
+            <div className="mt-3">
+              <p className="text-base text-txt-dim">{q.ready.lead}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <label className="text-xs font-bold">
+                <label className="text-base font-bold">
                   {q.ready.grade}
                   <select
-                    className={`${field} mt-1 text-sm`}
+                    className={`${field} mt-1`}
                     value={grade ?? ""}
                     onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : null)}
                   >
@@ -84,9 +85,9 @@ export function QuizEditor(props: {
                     ))}
                   </select>
                 </label>
-                <label className="text-xs font-bold">
+                <label className="text-base font-bold">
                   {q.ready.subject}
-                  <select className={`${field} mt-1 text-sm`} value={subject ?? ""} onChange={(e) => setSubject(e.target.value || null)}>
+                  <select className={`${field} mt-1`} value={subject ?? ""} onChange={(e) => setSubject(e.target.value || null)}>
                     <option value="">{q.ready.all}</option>
                     {QUIZ_PACK_SUBJECTS.map((s) => (
                       <option key={s} value={s}>
@@ -97,15 +98,15 @@ export function QuizEditor(props: {
                 </label>
               </div>
               {shown.length === 0 && <p className="mt-2 text-sm text-txt-dim">{q.ready.none}</p>}
-              <ul className="mt-2 grid gap-2">
+              <ul className="mt-2 divide-y divide-line">
                 {shown.map((p) => (
-                  <li key={p.id} className="flex items-center gap-2 rounded-[var(--radius-ctl)] bg-ink-2 p-2">
+                  <li key={p.id} className="flex items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold">{p.title}</p>
-                      <p className="text-xs text-txt-dim">
-                        {p.subject} · {q.ready.grades(p.grades[0], p.grades[1])} · {q.ready.questions(p.items.length)}
+                      <p className="font-display text-lg font-bold">{p.title}</p>
+                      <p className="text-base text-txt-dim">
+                        {p.subject}, {q.ready.grades(p.grades[0], p.grades[1])}, {q.ready.questions(p.items.length)}
                       </p>
-                      <p className="text-xs text-txt-dim">{p.lk20}</p>
+                      <p className="text-base text-txt-dim">{p.lk20}</p>
                     </div>
                     <button type="button" className={btn} onClick={() => applyPack(p.items)}>
                       {q.ready.use}
@@ -118,12 +119,12 @@ export function QuizEditor(props: {
         </div>
       )}
       <textarea
-        className={`${field} mt-2 min-h-32 font-mono text-sm leading-relaxed`}
+        className={`${field} mt-2 min-h-40 leading-relaxed`}
         placeholder={q.placeholder}
         value={text}
         onChange={(e) => set(e.target.value)}
       />
-      <p className={`mt-1 min-h-4 text-xs font-bold ${parsed.errors.length ? "text-warn-text" : "text-txt-dim"}`} aria-live="polite">
+      <p className={`mt-1 min-h-4 text-base font-bold ${parsed.errors.length ? "text-warn-text" : "text-txt-dim"}`} aria-live="polite">
         {parsed.errors.length ? q.errorsAt(parsed.errors) : parsed.items.length ? q.count(parsed.items.length) : ""}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">

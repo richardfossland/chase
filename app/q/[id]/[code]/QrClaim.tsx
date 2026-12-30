@@ -44,7 +44,7 @@ export default function QrClaim({ sessionId, code }: { sessionId: string; code: 
     <main
       className={cx(
         "theme-dark m-tone relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] text-center",
-        ok ? "bg-ok text-on-accent" : "bg-ink text-txt",
+        ok ? "bg-ok text-white" : "bg-ink text-txt",
       )}
     >
       {ok && (
@@ -54,7 +54,7 @@ export default function QrClaim({ sessionId, code }: { sessionId: string; code: 
         </div>
       )}
       <div className="relative flex w-full max-w-md flex-col items-center">
-        <p className="m-fade-in flex items-center gap-2 text-sm font-black uppercase tracking-[0.25em] opacity-70">
+        <p className="m-fade-in flex items-center gap-2 font-display text-xl font-bold">
           <IconQr size={18} />
           {q.title}
         </p>

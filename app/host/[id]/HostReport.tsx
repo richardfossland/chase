@@ -88,21 +88,21 @@ export function HostReport({
   ];
 
   return createPortal(
-    <div ref={rootRef} tabIndex={-1} className="report-portal fixed outline-none inset-0 z-[60] overflow-y-auto bg-white p-5 text-black" role="dialog" aria-modal="true" aria-label={r.title} data-testid="host-report">
-      <div className="mx-auto max-w-3xl">
+    <div ref={rootRef} tabIndex={-1} className="report-portal fixed outline-none inset-0 z-[60] overflow-y-auto bg-ink-3 text-black print:bg-white sm:p-6" role="dialog" aria-modal="true" aria-label={r.title} data-testid="host-report">
+      <div className="mx-auto min-h-dvh max-w-4xl bg-white p-5 sm:min-h-0 sm:rounded-2xl sm:p-10 print:p-0">
         {open.length > 0 && (
-          <div className="no-print mb-4 flex items-center justify-between gap-3 rounded-xl bg-red-700 p-3 font-bold text-white" role="alert" data-testid="report-alarm">
+          <div className="no-print mb-4 flex items-center justify-between gap-3 rounded-xl bg-danger p-3 font-bold text-white" role="alert" data-testid="report-alarm">
             <span>{r.alarmBanner(open.length)}</span>
-            <button className="min-h-11 rounded-lg bg-white px-4 text-red-800" onClick={onClose}>
+            <button className="min-h-11 rounded-lg bg-white px-4 text-danger" onClick={onClose}>
               {r.closeAndSee}
             </button>
           </div>
         )}
-        <div className="no-print mb-4 flex gap-2">
-          <button className={buttonClass("primary", "md")} disabled={!data} onClick={() => window.print()} data-testid="report-print">
+        <div className="no-print mb-6 flex flex-wrap gap-2">
+          <button className={buttonClass("dark", "md")} disabled={!data} onClick={() => window.print()} data-testid="report-print">
             {r.print}
           </button>
-          <button className={buttonClass("secondary", "md")} onClick={onClose}>
+          <button className={buttonClass("soft", "md")} onClick={onClose}>
             {r.close}
           </button>
           {onEnd && (
@@ -122,8 +122,8 @@ export function HostReport({
         ) : !data ? (
           <p>{r.loading}</p>
         ) : (
-          <article className="text-[13px] leading-snug">
-            <h1 className="text-2xl font-black">Chase · {r.title}</h1>
+          <article className="text-base leading-snug print:text-[13px]">
+            <h1 className="text-5xl font-black leading-none print:text-3xl">{r.title}</h1>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="font-bold">{r.date}</dt>
               <dd>{new Date(data.started_at).toLocaleDateString("nb-NO", { day: "numeric", month: "long", year: "numeric" })}</dd>
@@ -141,10 +141,10 @@ export function HostReport({
               </dd>
             </dl>
 
-            <h2 className="mt-5 mb-1 text-base font-black">{r.summary}</h2>
-            <table className="w-full border-collapse">
+            <h2 className="mt-5 mb-1 text-2xl font-extrabold print:text-lg">{r.summary}</h2>
+            <div className="overflow-x-auto"><table className="w-full min-w-[34rem] border-collapse tabular-nums print:min-w-0">
               <thead>
-                <tr className="border-b border-black text-left">
+                <tr className="border-b-2 border-txt text-left font-display">
                   <th className="py-1 pr-2" />
                   <th className="px-2 text-right">{r.average}</th>
                   <th className="px-2 text-right">{r.medianLabel}</th>
@@ -153,7 +153,7 @@ export function HostReport({
               </thead>
               <tbody>
                 {rows.map((x) => (
-                  <tr key={x.label} className="border-b border-gray-300">
+                  <tr key={x.label} className="border-b border-line">
                     <td className="py-1 pr-2 font-bold">{x.label}</td>
                     <td className="px-2 text-right">{fmt(x.s.avg)}</td>
                     <td className="px-2 text-right">{fmt(x.s.median)}</td>
@@ -161,13 +161,13 @@ export function HostReport({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
 
-            <h2 className="mt-5 mb-1 text-base font-black">{r.perNickname}</h2>
+            <h2 className="mt-5 mb-1 text-2xl font-extrabold print:text-lg">{r.perNickname}</h2>
             {players.length ? (
-              <table className="w-full border-collapse" data-testid="report-table">
+              <div className="overflow-x-auto"><table className="w-full min-w-[34rem] border-collapse tabular-nums print:min-w-0" data-testid="report-table">
                 <thead>
-                  <tr className="border-b border-black text-left">
+                  <tr className="border-b-2 border-txt text-left font-display">
                     <th className="py-1 pr-2">{r.nickname}</th>
                     <th className="px-1 text-right">{r.activeMin}</th>
                     <th className="px-1 text-right">{r.distance}</th>
@@ -179,7 +179,7 @@ export function HostReport({
                 </thead>
                 <tbody>
                   {players.map((p, i) => (
-                    <tr key={`${p.nickname}-${i}`} className="break-inside-avoid border-b border-gray-300">
+                    <tr key={`${p.nickname}-${i}`} className="break-inside-avoid border-b border-line">
                       <td className="py-1 pr-2 font-bold">{p.nickname}{p.sat_out && <span className="ml-1 font-normal">({r.satOut})</span>}</td>
                       <td className="px-1 text-right">{fmt(p.active_s / 60)}</td>
                       <td className="px-1 text-right">{fmt(p.distance_m)}</td>
@@ -190,12 +190,12 @@ export function HostReport({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             ) : (
               <p>{r.noPlayers}</p>
             )}
 
-            <p className="mt-6 border-t border-gray-400 pt-2 text-xs">{r.privacy}</p>
+            <p className="mt-6 border-t border-line pt-3 text-sm text-txt-dim print:text-xs">{r.privacy}</p>
             {players.some((p) => p.sat_out) && <p className="mt-1 text-xs">{r.satOutNote}</p>}
           </article>
         )}

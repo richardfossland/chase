@@ -132,7 +132,7 @@ export function CeremonyScreen({ view, voted, onVote }: { view: CeremonyView; vo
       className="relative flex h-full flex-col items-center gap-4 overflow-y-auto p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center"
       data-testid="ceremony"
     >
-      <p className="m-fade-in text-sm font-black uppercase tracking-[0.25em] text-gold-text">{c.title}</p>
+      <p className="m-fade-in font-display text-xl font-bold text-gold-text">{c.title}</p>
       {!cards && view.step === 0 && (
         <div className="m-stagger my-auto">
           <p className="text-5xl font-black" style={{ "--i": 0 } as CSSProperties}>
@@ -160,7 +160,7 @@ export function CeremonyScreen({ view, voted, onVote }: { view: CeremonyView; vo
         <div className="m-stagger my-auto w-full space-y-4" data-testid="best-card">
           <div style={{ "--i": 0 } as CSSProperties}>
             <div className="p-flip-in rounded-3xl bg-gold p-6 text-on-accent shadow-[var(--shadow-float)]">
-              <p className="text-sm font-black uppercase tracking-widest">{c.bestTitle}</p>
+              <p className="font-display text-xl font-bold">{c.bestTitle}</p>
               <p className="mt-2 text-3xl font-black leading-tight">{bestText(view.best)}</p>
               {view.on_podium && (
                 <p className="mt-3 flex items-center gap-2 text-xl font-black">
@@ -181,7 +181,7 @@ export function CeremonyScreen({ view, voted, onVote }: { view: CeremonyView; vo
                 <p className="text-xl font-black">{c.again}</p>
                 <div className="mt-4 flex gap-3">
                   <button
-                    className="ui-press flex min-h-16 flex-1 items-center justify-center gap-2 rounded-2xl bg-ok py-4 text-2xl font-black text-on-accent"
+                    className="ui-press flex min-h-16 flex-1 items-center justify-center gap-2 rounded-2xl bg-ok py-4 text-2xl font-black text-white"
                     onClick={() => onVote(true)}
                     data-testid="again-yes"
                   >

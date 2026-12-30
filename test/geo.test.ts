@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   bearing,
+  wayOut,
   closeRing,
   ringSelfIntersects,
   circleRing,
@@ -88,5 +89,25 @@ describe("ring helpers for the drawing tool", () => {
   it("detects a bow-tie", () => {
     expect(ringSelfIntersects(sq)).toBe(false);
     expect(ringSelfIntersects([sq[0], sq[2], sq[1], sq[3]])).toBe(true);
+  });
+});
+
+describe("wayOut", () => {
+  const box = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e, n], [w, n], [w, s]];
+  const geo = { boundary: { coordinates: [box(10, 60, 10.01, 60.01)] }, forbidden: { coordinates: [[box(10.004, 60.004, 10.006, 60.006)]] } };
+  it("points back inside when I am outside", () => {
+    const w = wayOut([10.011, 60.005], geo, false)!;
+    expect(w.deg).toBeCloseTo(270, 0);
+    expect(w.m).toBeGreaterThan(50);
+    expect(w.m).toBeLessThan(60);
+  });
+  it("points out of the forbidden zone through the nearest edge", () => {
+    const w = wayOut([10.005, 60.0058], geo, true)!;
+    expect(w.deg % 360).toBeCloseTo(0, 0);
+    expect(w.m).toBeCloseTo(22.2, 0);
+  });
+  it("shows no arrow when my own position disagrees with the server", () => {
+    expect(wayOut([10.005, 60.005], geo, false)).toBeNull();
+    expect(wayOut([10.001, 60.001], geo, true)).toBeNull();
   });
 });

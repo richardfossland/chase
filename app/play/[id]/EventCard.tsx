@@ -63,7 +63,7 @@ export function EventStrip({
 
   const KindIcon = EVENT_ICONS[ev.kind] ?? IconZap;
   return (
-    <div className="m-drop-in mx-4 mb-2 rounded-2xl border-2 border-gold bg-black/55 px-4 py-3 text-white shadow-[var(--shadow-card)] [@media(max-height:700px)]:py-2" role="status" data-testid="event-strip">
+    <div className="m-drop-in mb-2 rounded-xl border-2 border-gold bg-skog px-4 py-3 text-white [@media(max-height:700px)]:py-2" role="status" data-testid="event-strip">
       <div className="flex items-center gap-3">
         {dir ? (
           <IconArrowUp size={36} strokeWidth={3} className="p-compass flex-none text-gold" style={{ transform: `rotate(${turn}deg)` }} />
@@ -71,27 +71,27 @@ export function EventStrip({
           <KindIcon size={30} className="flex-none text-gold" />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-black uppercase tracking-wide text-gold">{e.kinds[ev.kind]}</p>
+          <p className="font-display text-base font-bold text-gold">{e.kinds[ev.kind]}</p>
           {line && (
             <p key={line} className="m-rise-in text-xl font-black leading-tight [@media(max-height:700px)]:text-base">
               {line}
             </p>
           )}
-          {ev.kind === "mission" && !me && !pendingLocal && !over && <p className="mt-1 text-sm font-bold opacity-85">{e.missionHow(qr)}</p>}
+          {ev.kind === "mission" && !me && !pendingLocal && !over && <p className="mt-1 text-sm font-bold text-lys">{e.missionHow(qr)}</p>}
           {me?.powerup && <p className="mt-1 font-black text-gold">{e.gotPowerup(e.powerups[me.powerup])}</p>}
           {ev.kind === "gather" && over && !me && <p className="mt-1 font-bold">{e.lateExercise}</p>}
         </div>
         <div className="flex-none text-right">
-          {!over && <p className="font-mono text-3xl font-black leading-none tabular-nums">{formatClock(left)}</p>}
+          {!over && <p className="font-display text-3xl font-black leading-none tabular-nums">{formatClock(left)}</p>}
           {dir && <p className="mt-1 text-base font-black tabular-nums">{dir.m} m</p>}
-          {ev.kind === "sprint" && !me && ev.left !== null && <p className="mt-1 text-xs font-bold">{ev.left ? e.left(ev.left) : e.full}</p>}
-          {over && <p className="text-xs font-bold opacity-80">{e.over}</p>}
+          {ev.kind === "sprint" && !me && ev.left !== null && <p className="mt-1 text-sm font-bold">{ev.left ? e.left(ev.left) : e.full}</p>}
+          {over && <p className="text-sm font-bold text-lys">{e.over}</p>}
         </div>
       </div>
       {ev.kind === "mission" && !over && !me && !pendingLocal && (
         <div className="mt-3 flex gap-2">
           <button
-            className="ui-press flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-ok text-lg font-black text-on-accent"
+            className="ui-press flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-ok text-lg font-black text-white"
             onClick={onDone}
             data-testid="mission-done"
           >
@@ -99,7 +99,7 @@ export function EventStrip({
             {e.done}
           </button>
           {qr && (
-            <button className="ui-press flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-white/40 bg-black/30 text-lg font-black" onClick={onScan}>
+            <button className="ui-press flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-skog-3 text-lg font-black" onClick={onScan}>
               <IconQr size={22} />
               {no.play.scan}
             </button>
@@ -144,7 +144,7 @@ export function PowerBar({
             key={`${k}-${i}`}
             disabled={busy || why !== null}
             title={e.powerupHelp[k]}
-            className="ui-press m-pop flex min-h-12 items-center gap-2 rounded-full border-2 border-gold bg-black/45 px-4 text-base font-black text-white disabled:opacity-40"
+            className="ui-press m-pop flex min-h-12 items-center gap-2 font-display rounded-xl border-2 border-gold bg-skog-2 px-4 text-base font-black text-white disabled:opacity-40"
             onClick={() => onUse(k)}
             data-testid={`powerup-${k}`}
           >

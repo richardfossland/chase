@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { QuizEditor } from "@/lib/client/QuizEditor";
-import { Chip, cx } from "@/lib/client/ui";
+import { Chip, buttonClass, cx } from "@/lib/client/ui";
 import {
   IconArrowUp,
   IconChevronDown,
@@ -37,6 +37,7 @@ import { STARTER_PACKS, type StarterPack } from "@/lib/starter";
 import { IconFox, IconMinus, IconRelay, IconSpread } from "./icons";
 import { Disclosure, Help, Label, Note, Switch, card, choice, field, iconBtn } from "./parts";
 
+const stepBtn = buttonClass("secondary", "md", "size-14 flex-none px-0");
 const t = no.wizard;
 const p = t.playlist;
 
@@ -149,7 +150,7 @@ export function RoundsStep(props: {
         testId="customize"
         badge={selected ? null : <Chip tone="gold">{p.custom}</Chip>}
       >
-        <div className="rounded-2xl border border-line bg-ink px-3 py-1">
+        <div className="py-1">
           <Switch
             label={p.practice}
             icon={<IconClock size={18} />}
@@ -160,7 +161,7 @@ export function RoundsStep(props: {
           <Help>{p.practiceHint}</Help>
         </div>
 
-        <div className="mt-3 rounded-2xl border border-line bg-ink px-3 py-1">
+        <div className="mt-3 border-t border-line py-2">
           <Switch label={p.moreModes} on={moreModes} onChange={(on) => !hidden && setMoreModes(on)} testId="more-modes" />
           <Help>{hidden ? p.moreModesLocked : p.moreModesHint}</Help>
         </div>
@@ -179,9 +180,9 @@ export function RoundsStep(props: {
                   data-testid={pr.testId}
                   style={{ "--i": i } as React.CSSProperties}
                 >
-                  <span className="font-extrabold leading-tight">{pr.name}</span>
-                  <span className="mt-1.5 line-clamp-2 text-xs leading-snug text-txt-dim">{sum.modes}</span>
-                  <span className="mt-auto inline-flex items-center gap-1 pt-2 text-xs font-bold text-gold-text tabular-nums">
+                  <span className="text-lg font-extrabold leading-tight">{pr.name}</span>
+                  <span className={cx("mt-1 line-clamp-2 text-sm leading-snug", on ? "text-lys" : "text-txt-dim")}>{sum.modes}</span>
+                  <span className={cx("font-display mt-auto inline-flex items-center gap-1 pt-2 font-bold tabular-nums", on ? "text-gold" : "text-gold-text")}>
                     <IconClock size={14} />
                     {p.minutesTotal(sum.minutes)}
                   </span>
@@ -197,7 +198,7 @@ export function RoundsStep(props: {
             const KindIcon = KIND_ICON[k];
             const open = openRound === i;
             return (
-              <li key={i} className={cx("rounded-2xl border bg-ink", open ? "border-gold/50" : "border-line")}>
+              <li key={i} className={"rounded-2xl bg-ink-3"}>
                 <button
                   type="button"
                   className="ui-press flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 text-left"
@@ -205,24 +206,25 @@ export function RoundsStep(props: {
                   onClick={() => setOpenRound(open ? null : i)}
                   data-testid={`round-${i}`}
                 >
-                  <span className="grid size-8 flex-none place-items-center rounded-full bg-ink-2 text-sm font-black shadow-[var(--shadow-card)]">
+                  <span className="grid size-8 flex-none place-items-center border-2 border-txt bg-ink-2 font-black">
                     {i + 1}
                   </span>
-                  <KindIcon size={20} className="flex-none text-gold-text" />
-                  <span className="min-w-0 flex-1 truncate font-extrabold">
+                  <KindIcon size={20} className="flex-none" />
+                  <span className="min-w-0 flex-1 text-lg leading-tight font-extrabold">
                     {p.modes[k]}
-                    {r.practice && <span className="ml-1.5 text-xs font-bold text-gold-text">{p.practiceTag}</span>}
+                    {r.practice && <span className="text-gold-text">, {p.practiceTag}</span>}
                     {(r.zone || r.team) && (
-                      <span className="ml-1.5 text-xs font-bold text-txt-dim">
-                        {r.team ? p.team : ""} {r.zone ? p.zone : ""}
+                      <span className="text-txt-dim">
+                        {r.team ? `, ${p.team}` : ""}
+                        {r.zone ? `, ${p.zone}` : ""}
                       </span>
                     )}
                   </span>
-                  <span className="flex-none text-sm font-bold text-txt-dim tabular-nums">{p.minutes(Math.round(r.duration_s / 60))}</span>
+                  <span className="font-display flex-none text-lg font-bold text-txt-dim tabular-nums">{p.minutes(Math.round(r.duration_s / 60))}</span>
                   <IconChevronDown className="t-chevron flex-none text-txt-dim" />
                 </button>
                 {open && (
-                  <div className="m-fade-in border-t border-line p-3">
+                  <div className="m-fade-in border-t border-line p-3 pt-4">
                     <div className="grid grid-cols-2 gap-2">
                       {shownKinds.map((kk) => {
                         const Icon = KIND_ICON[kk];
@@ -231,36 +233,36 @@ export function RoundsStep(props: {
                           <button
                             key={kk}
                             className={cx(
-                              "ui-press flex min-h-12 flex-col items-start rounded-[var(--radius-ctl)] border px-3 py-2 text-left",
-                              on ? "border-gold bg-gold/10" : "border-line bg-ink-2 hover:bg-ink-3",
+                              "ui-press flex min-h-12 flex-col items-start rounded-[var(--radius-ctl)] px-3 py-2 text-left",
+                              on ? "bg-skog text-white" : "bg-ink-2",
                             )}
                             aria-pressed={on}
                             onClick={() => setKind(i, kk)}
                           >
-                            <span className="flex items-center gap-2 text-sm font-extrabold">
-                              <Icon size={18} className={on ? "text-gold-text" : "text-txt-dim"} />
+                            <span className="flex items-center gap-2 text-lg leading-tight font-extrabold">
+                              <Icon size={18} className="flex-none" />
                               {p.modes[kk]}
                             </span>
-                            <span className="mt-0.5 text-xs leading-snug text-txt-dim">{p.modeHint[kk]}</span>
+                            <span className={cx("mt-0.5 text-sm leading-snug", on ? "text-lys" : "text-txt-dim")}>{p.modeHint[kk]}</span>
                           </button>
                         );
                       })}
                     </div>
 
                     <div className="mt-4 flex items-center gap-2">
-                      <button className={iconBtn} onClick={() => step(i, -1)} disabled={r.duration_s <= ROUND_MINUTES[0] * 60} aria-label={p.less}>
-                        <IconMinus />
+                      <button className={stepBtn} onClick={() => step(i, -1)} disabled={r.duration_s <= ROUND_MINUTES[0] * 60} aria-label={p.less}>
+                        <IconMinus size={24} />
                       </button>
-                      <span className="min-w-20 flex-1 text-center text-lg font-black tabular-nums">
+                      <span className="min-w-20 flex-1 text-center text-2xl font-black tabular-nums">
                         {p.minutes(Math.round(r.duration_s / 60))}
                       </span>
                       <button
-                        className={iconBtn}
+                        className={stepBtn}
                         onClick={() => step(i, 1)}
                         disabled={r.duration_s >= ROUND_MINUTES[ROUND_MINUTES.length - 1] * 60}
                         aria-label={p.more}
                       >
-                        <IconPlus />
+                        <IconPlus size={24} />
                       </button>
                     </div>
 
@@ -271,7 +273,7 @@ export function RoundsStep(props: {
                           {HEAD_STARTS.map((hs) => (
                             <button
                               key={hs}
-                              className={choice((r.head_start_s ?? HIDE.head_default_s) === hs, "flex-1 px-1")}
+                              className={choice((r.head_start_s ?? HIDE.head_default_s) === hs, "flex-1 px-0.5 whitespace-nowrap max-sm:text-base")}
                               onClick={() => setRound(i, { head_start_s: hs, duration_s: Math.max(r.duration_s, minRoundS(hs)) })}
                               data-testid={`headstart-${i}-${hs}`}
                             >
@@ -307,7 +309,7 @@ export function RoundsStep(props: {
 
                     <div className="mt-2 flex justify-end gap-1 border-t border-line pt-2">
                       <button className={iconBtn} disabled={i === 0} onClick={() => move(i)} aria-label={p.up}>
-                        <IconArrowUp />
+                        <IconArrowUp size={22} />
                       </button>
                       <button
                         className={iconBtn}
@@ -318,7 +320,7 @@ export function RoundsStep(props: {
                         }}
                         aria-label={p.remove}
                       >
-                        <IconTrash />
+                        <IconTrash size={22} />
                       </button>
                     </div>
                   </div>
@@ -328,7 +330,7 @@ export function RoundsStep(props: {
           })}
         </ol>
         <button
-          className="ui-press mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line text-sm font-bold text-txt-dim hover:border-gold/60 hover:bg-ink hover:text-txt disabled:opacity-40"
+          className={buttonClass("secondary", "md", "mt-3 w-full")}
           disabled={plan.rounds.length >= GAME.max_rounds}
           onClick={() => {
             onChange({ ...plan, rounds: [...plan.rounds, { ...plan.rounds[plan.rounds.length - 1] }] });
@@ -353,7 +355,7 @@ export function RoundsStep(props: {
           <Label>{p.breather}</Label>
           <div className="mt-2 flex gap-2">
             {BREATHERS.map((b) => (
-              <button key={b} className={choice(plan.breather_s === b, "flex-1 px-1")} onClick={() => onChange({ ...plan, breather_s: b })}>
+              <button key={b} className={choice(plan.breather_s === b, "flex-1 px-0.5 whitespace-nowrap max-sm:text-base")} onClick={() => onChange({ ...plan, breather_s: b })}>
                 {b === 0 ? p.breatherNone : p.breatherS(b)}
               </button>
             ))}
@@ -383,7 +385,7 @@ export function RoundsStep(props: {
               <Label>{p.qr}</Label>
               <div className="mt-2 flex gap-2">
                 {QR_COUNTS.map((n) => (
-                  <button key={n} className={choice(plan.qr_posts === n, "flex-1 px-1")} onClick={() => onChange({ ...plan, qr_posts: n })}>
+                  <button key={n} className={choice(plan.qr_posts === n, "flex-1 px-0.5 whitespace-nowrap max-sm:text-base")} onClick={() => onChange({ ...plan, qr_posts: n })}>
                     {n === 0 ? p.qrNone : n}
                   </button>
                 ))}
@@ -397,7 +399,7 @@ export function RoundsStep(props: {
             {EVENT_EVERY.map((n) => (
               <button
                 key={n}
-                className={choice((plan.event_every_s ?? 0) === n, "flex-1 px-1")}
+                className={choice((plan.event_every_s ?? 0) === n, "flex-1 px-0.5 whitespace-nowrap max-sm:text-base")}
                 onClick={() => onChange({ ...plan, event_every_s: n || undefined })}
               >
                 {n === 0 ? no.events.wizard.off : no.events.wizard.every(n)}
@@ -444,7 +446,7 @@ export function RoundsStep(props: {
               )
             }
           >
-            <p className="text-sm leading-relaxed text-txt-dim">{no.quiz.editorLead}</p>
+            <p className="text-base leading-snug text-txt-dim">{no.quiz.editorLead}</p>
             <QuizEditor
               compact
               ready
@@ -498,12 +500,12 @@ function MissionsEditor(props: {
     void _old;
     props.onChange(ls.length ? { ...rest, missions: ls } : rest);
   };
-  const btn = "ui-press min-h-12 rounded-[var(--radius-ctl)] border border-line bg-ink-2 px-3 text-sm font-bold hover:bg-ink-3 disabled:opacity-40";
+  const btn = buttonClass("soft", "md", "px-4");
   return (
     <div data-testid="missions-editor">
-      <p className="text-sm leading-relaxed text-txt-dim">{m.lead}</p>
-      <textarea className={cx(field, "mt-2 min-h-28 text-sm font-bold")} placeholder={m.field} value={text} onChange={(e) => set(e.target.value)} />
-      {items === null && <p className="mt-1 text-xs font-bold text-warn-text">{m.invalid}</p>}
+      <p className="text-base leading-snug text-txt-dim">{m.lead}</p>
+      <textarea className={cx(field, "mt-2 min-h-32")} placeholder={m.field} value={text} onChange={(e) => set(e.target.value)} />
+      {items === null && <p className="mt-1 font-bold text-warn-text">{m.invalid}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         {props.packs.map((pk) => (
           <button key={pk.id} className={btn} onClick={() => set(pk.items.join("\n"))}>
@@ -528,7 +530,7 @@ function MissionsEditor(props: {
           }}
         >
           <input
-            className={cx(field, "min-w-40 flex-1 text-sm font-bold")}
+            className={cx(field, "min-w-40 flex-1")}
             placeholder={no.library.packName}
             value={naming}
             onChange={(e) => setNaming(e.target.value)}

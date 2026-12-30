@@ -3,48 +3,140 @@ import type { Feature } from "geojson";
 
 import type { SessionGeo } from "@/lib/client/api";
 
-// Shared session layers (area, forbidden zones, assembly point) for the player
+// «Turkart» (ADR-042): orange boundary with a white casing, hatched forbidden zones, control
+// flags for posts and a double circle for the assembly point. Shared session layers (area, forbidden zones, assembly point) for the player
 // view and the teacher panel.
 
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 export function addSessionLayers(m: MlMap, geo: SessionGeo) {
+  addMarks(m);
   m.addSource("area", { type: "geojson", data: { type: "Feature", properties: {}, geometry: geo.boundary } });
-  m.addLayer({ id: "area-fill", type: "fill", source: "area", paint: { "fill-color": "#ebb84b", "fill-opacity": 0.08 } });
-  m.addLayer({ id: "area-line", type: "line", source: "area", paint: { "line-color": "#ebb84b", "line-width": 3 } });
+  m.addLayer({ id: "area-casing", type: "line", source: "area", layout: { "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
+  m.addLayer({ id: "area-line", type: "line", source: "area", layout: { "line-join": "round" }, paint: { "line-color": "#ff7a1a", "line-width": 5 } });
   m.addSource("forbidden", {
     type: "geojson",
     data: geo.forbidden ? { type: "Feature", properties: {}, geometry: geo.forbidden } : EMPTY,
   });
-  m.addLayer({ id: "forbidden-fill", type: "fill", source: "forbidden", paint: { "fill-color": "#ff3b30", "fill-opacity": 0.35 } });
-  m.addLayer({ id: "forbidden-line", type: "line", source: "forbidden", paint: { "line-color": "#ff3b30", "line-width": 2 } });
+  m.addLayer({ id: "forbidden-fill", type: "fill", source: "forbidden", paint: { "fill-color": "#c81e1e", "fill-opacity": 0.22 } });
+  m.addLayer({ id: "forbidden-hatch", type: "fill", source: "forbidden", paint: { "fill-pattern": "hatch" } });
+  m.addLayer({ id: "forbidden-line", type: "line", source: "forbidden", paint: { "line-color": "#c81e1e", "line-width": 3 } });
   m.addSource("assembly", {
     type: "geojson",
     data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [geo.assembly.lng, geo.assembly.lat] } },
   });
-  m.addLayer({
-    id: "assembly",
-    type: "circle",
-    source: "assembly",
-    paint: { "circle-radius": 9, "circle-color": "#4fd18b", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+  m.addLayer({ id: "assembly", type: "symbol", source: "assembly", layout: { "icon-image": "assembly", "icon-allow-overlap": true, "icon-ignore-placement": true } });
+}
+
+type Ctx = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+const INK = "#10251d";
+
+/** The map symbols, drawn once per map at 2x. Exported so previews can reuse them. */
+export function addMarks(m: MlMap) {
+  const add = (id: string, size: number, draw: (c: Ctx) => void) => {
+    if (m.hasImage(id)) return;
+    const el = document.createElement("canvas");
+    el.width = el.height = size * 2;
+    const c = el.getContext("2d");
+    if (!c) return;
+    c.scale(2, 2);
+    draw(c);
+    m.addImage(id, c.getImageData(0, 0, size * 2, size * 2), { pixelRatio: 2 });
+  };
+  const disc = (c: Ctx, at: number, r: number, fill: string, stroke: string, w: number) => {
+    c.beginPath();
+    c.arc(at, at, r, 0, TAU);
+    c.fillStyle = fill;
+    c.fill();
+    c.strokeStyle = stroke;
+    c.lineWidth = w;
+    c.stroke();
+  };
+  const flag = (c: Ctx, at: number, h: number, colour: string) => {
+    c.fillStyle = "#ffffff";
+    c.fillRect(at - h, at - h, h * 2, h * 2);
+    c.beginPath();
+    c.moveTo(at + h, at - h);
+    c.lineTo(at + h, at + h);
+    c.lineTo(at - h, at + h);
+    c.closePath();
+    c.fillStyle = colour;
+    c.fill();
+    c.strokeStyle = INK;
+    c.lineWidth = 1.5;
+    c.strokeRect(at - h, at - h, h * 2, h * 2);
+  };
+  const post = (id: string, fill: string, ring: string, colour: string) =>
+    add(id, 44, (c) => {
+      disc(c, 22, 18, fill, ring, 3.5);
+      flag(c, 22, 8, colour);
+    });
+  post("post", "#ffffff", "#ff7a1a", "#ff7a1a");
+  post("post-golden", "#ffd24a", "#ff7a1a", "#ff7a1a");
+  post("post-taken", "#ffffff", "#4a6056", "#9aaba2");
+  post("post-active", "#ffffff", INK, "#ff7a1a");
+  add("post-flash", 44, (c) => {
+    disc(c, 22, 18, "#ffd24a", INK, 3);
+    c.beginPath();
+    for (const [x, y] of [[24, 9], [14, 24], [21, 24], [19.5, 35], [30, 19], [23, 19]]) c.lineTo(x, y);
+    c.closePath();
+    c.fillStyle = INK;
+    c.fill();
+  });
+  add("assembly", 40, (c) => {
+    disc(c, 20, 16, "#ffffff", INK, 3);
+    disc(c, 20, 9.5, "#ffffff", INK, 2.5);
+  });
+  add("me", 60, (c) => {
+    disc(c, 30, 12, INK, "#ffffff", 3.5);
+  });
+  add("me-heading", 60, (c) => {
+    c.beginPath();
+    c.moveTo(30, 1);
+    c.lineTo(41, 22);
+    c.lineTo(19, 22);
+    c.closePath();
+    c.fillStyle = INK;
+    c.fill();
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = 1.5;
+    c.stroke();
+    disc(c, 30, 12, INK, "#ffffff", 3.5);
+  });
+  add("hatch", 16, (c) => {
+    c.strokeStyle = "#c81e1e";
+    c.lineWidth = 2.5;
+    for (const d of [-16, 0, 16]) {
+      c.beginPath();
+      c.moveTo(d - 2, 18);
+      c.lineTo(d + 18, -2);
+      c.stroke();
+    }
   });
 }
 
-/** A single "me" dot with an accuracy halo. */
+/** Me: a dark dot, with an arrow in the direction I last moved. */
 export function addMeLayer(m: MlMap) {
   m.addSource("me", { type: "geojson", data: EMPTY });
   m.addLayer({
     id: "me-dot",
-    type: "circle",
+    type: "symbol",
     source: "me",
-    paint: { "circle-radius": 8, "circle-color": "#3d9bff", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+    layout: {
+      "icon-image": ["case", ["has", "deg"], "me-heading", "me"],
+      "icon-rotate": ["coalesce", ["get", "deg"], 0],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+    },
   });
 }
 
-export function setMe(m: MlMap, lng: number, lat: number) {
+export function setMe(m: MlMap, lng: number, lat: number, deg: number | null = null) {
   m.getSource<GeoJSONSource>("me")?.setData({
     type: "Feature",
-    properties: {},
+    properties: deg === null ? {} : { deg },
     geometry: { type: "Point", coordinates: [lng, lat] },
   });
 }
@@ -59,43 +151,33 @@ export function boundsOf(geo: SessionGeo): [[number, number], [number, number]] 
   ];
 }
 
-/** Postjakt posts (PLAN §3.1). Colour/size by value; the post being claimed gets a white ring. */
+/** Postjakt posts (PLAN §3.1). Control flags with their value; the post being claimed gets a dark ring. */
 export function addPostsLayer(m: MlMap, beforeId?: string) {
   m.addSource("posts", { type: "geojson", data: EMPTY });
   m.addLayer(
     {
-      id: "posts-halo",
-      type: "circle",
-      source: "posts",
-      filter: ["any", ["==", ["get", "kind"], "golden"], ["to-boolean", ["get", "flash"]]],
-      paint: {
-        "circle-radius": 22,
-        // 0024: a lynpost glows violet, the golden post gold.
-        "circle-color": ["case", ["to-boolean", ["get", "flash"]], "#b45cff", "#ffd23f"],
-        "circle-opacity": 0.35,
-        "circle-blur": 0.4,
-      },
-    },
-    beforeId,
-  );
-  m.addLayer(
-    {
       id: "posts-dot",
-      type: "circle",
+      type: "symbol",
       source: "posts",
-      paint: {
-        "circle-radius": ["case", ["==", ["get", "kind"], "golden"], 13, ["to-boolean", ["get", "flash"]], 12, [">=", ["get", "value"], 20], 11, 9],
-        "circle-color": [
+      layout: {
+        "icon-image": [
           "case",
-          ["==", ["get", "kind"], "golden"], "#ffd23f",
-          ["to-boolean", ["get", "flash"]], "#b45cff",
-          ["to-boolean", ["get", "claimed"]], "#6b7280",
-          [">=", ["get", "value"], 20], "#ff8a3d",
-          "#ebb84b",
+          ["to-boolean", ["get", "claimed"]], "post-taken",
+          ["==", ["get", "kind"], "golden"], "post-golden",
+          ["to-boolean", ["get", "flash"]], "post-flash",
+          ["to-boolean", ["get", "active"]], "post-active",
+          "post",
         ],
-        "circle-stroke-color": ["case", ["to-boolean", ["get", "active"]], "#ffffff", "#1b1f2a"],
-        "circle-stroke-width": ["case", ["to-boolean", ["get", "active"]], 5, 2],
+        // The value is readable on the map: far posts are worth more.
+        "text-field": ["case", ["to-boolean", ["get", "claimed"]], "", ["concat", ["to-string", ["get", "value"]], " p"]],
+        "text-size": 14,
+        "text-offset": [0, 2.1],
+        "icon-allow-overlap": true,
+        "text-allow-overlap": true,
+        "text-ignore-placement": true,
+        "icon-ignore-placement": true,
       },
+      paint: { "text-color": INK, "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
     },
     beforeId,
   );
@@ -125,7 +207,7 @@ export function addRadarLayer(m: MlMap) {
     source: "radar",
     paint: {
       "circle-radius": 16,
-      "circle-color": "#3d9bff",
+      "circle-color": "#1259c3",
       "circle-opacity": ["interpolate", ["linear"], ["get", "age"], 0, 0.35, 30, 0.05],
       "circle-stroke-color": "#ffffff",
       "circle-stroke-width": 1,
@@ -138,7 +220,7 @@ export function addRadarLayer(m: MlMap) {
     source: "radar",
     paint: {
       "circle-radius": 6,
-      "circle-color": "#3d9bff",
+      "circle-color": "#1259c3",
       "circle-opacity": ["interpolate", ["linear"], ["get", "age"], 0, 1, 30, 0.3],
     },
   });
@@ -158,8 +240,8 @@ export function setRadar(m: MlMap, pings: { pos: { lat: number; lng: number }; a
 /** Gjemsel (0023): the hunters' «pling» circles. Never an exact position: the server centres them on a shifted point. */
 export function addPlingLayer(m: MlMap) {
   m.addSource("pling", { type: "geojson", data: EMPTY });
-  m.addLayer({ id: "pling-fill", type: "fill", source: "pling", paint: { "fill-color": "#ff9f0a", "fill-opacity": 0.18 } });
-  m.addLayer({ id: "pling-line", type: "line", source: "pling", paint: { "line-color": "#ff9f0a", "line-width": 3, "line-dasharray": [2, 1.5] } });
+  m.addLayer({ id: "pling-fill", type: "fill", source: "pling", paint: { "fill-color": "#b80f78", "fill-opacity": 0.18 } });
+  m.addLayer({ id: "pling-line", type: "line", source: "pling", paint: { "line-color": "#b80f78", "line-width": 3, "line-dasharray": [2, 1.5] } });
 }
 
 export function setPlings(m: MlMap, plings: { pos: { lat: number; lng: number }; r_m: number }[]) {
@@ -183,20 +265,20 @@ export function addRevealedLayer(m: MlMap) {
     id: "revealed-halo",
     type: "circle",
     source: "revealed",
-    paint: { "circle-radius": 20, "circle-color": "#ff3b30", "circle-opacity": 0.25 },
+    paint: { "circle-radius": 20, "circle-color": "#1259c3", "circle-opacity": 0.25 },
   });
   m.addLayer({
     id: "revealed-dot",
     type: "circle",
     source: "revealed",
-    paint: { "circle-radius": 9, "circle-color": "#ff3b30", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
+    paint: { "circle-radius": 9, "circle-color": "#1259c3", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 },
   });
   m.addLayer({
     id: "revealed-label",
     type: "symbol",
     source: "revealed",
     layout: { "text-field": ["get", "label"], "text-size": 13, "text-offset": [0, 1.9], "text-allow-overlap": true },
-    paint: { "text-color": "#ffffff", "text-halo-color": "#111827", "text-halo-width": 2 },
+    paint: { "text-color": "#10251d", "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
   });
 }
 
@@ -223,7 +305,7 @@ export function circleRing(c: { lat: number; lng: number }, rM: number, n = 64):
   return ring;
 }
 
-/** Krympende sone: everything outside the circle is tinted red, the next circle dashed. */
+/** Krympende sone: everything outside the circle is tinted pink, the next circle dashed. */
 export function addZoneLayer(m: MlMap) {
   m.addSource("zone", { type: "geojson", data: EMPTY });
   // Under the forbidden zones and the assembly point: safety stays on top (CLAUDE.md rule 4).
@@ -233,21 +315,21 @@ export function addZoneLayer(m: MlMap) {
     type: "fill",
     source: "zone",
     filter: ["==", ["get", "kind"], "outside"],
-    paint: { "fill-color": "#ff3b30", "fill-opacity": 0.22 },
+    paint: { "fill-color": "#b80f78", "fill-opacity": 0.2 },
   }, before);
   m.addLayer({
     id: "zone-line",
     type: "line",
     source: "zone",
     filter: ["==", ["get", "kind"], "now"],
-    paint: { "line-color": "#ff3b30", "line-width": 4 },
+    paint: { "line-color": "#b80f78", "line-width": 6 },
   }, before);
   m.addLayer({
     id: "zone-next",
     type: "line",
     source: "zone",
     filter: ["==", ["get", "kind"], "next"],
-    paint: { "line-color": "#ffffff", "line-width": 3, "line-dasharray": [2, 2] },
+    paint: { "line-color": "#b80f78", "line-width": 3, "line-dasharray": [2, 2] },
   }, before);
 }
 
@@ -281,21 +363,21 @@ export function addEventLayer(m: MlMap) {
     type: "fill",
     source: "event",
     filter: ["==", ["get", "kind"], "reach"],
-    paint: { "fill-color": "#ffc83d", "fill-opacity": 0.3 },
+    paint: { "fill-color": "#ffd24a", "fill-opacity": 0.3 },
   });
   m.addLayer({
     id: "event-ring",
     type: "line",
     source: "event",
     filter: ["==", ["get", "kind"], "reach"],
-    paint: { "line-color": "#ffc83d", "line-width": 3 },
+    paint: { "line-color": "#ffd24a", "line-width": 3 },
   });
   m.addLayer({
     id: "event-dot",
     type: "circle",
     source: "event",
     filter: ["==", ["get", "kind"], "dot"],
-    paint: { "circle-radius": 9, "circle-color": "#ffc83d", "circle-stroke-color": "#111827", "circle-stroke-width": 3 },
+    paint: { "circle-radius": 9, "circle-color": "#ffd24a", "circle-stroke-color": "#10251d", "circle-stroke-width": 3 },
   });
   // Radar power-up: every opponent for a few seconds.
   m.addLayer({
@@ -303,7 +385,7 @@ export function addEventLayer(m: MlMap) {
     type: "circle",
     source: "event",
     filter: ["==", ["get", "kind"], "live"],
-    paint: { "circle-radius": 8, "circle-color": "#ff5a4e", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
+    paint: { "circle-radius": 8, "circle-color": "#b80f78", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
   });
 }
 
@@ -327,7 +409,7 @@ export function setEvent(m: MlMap, target: { lat: number; lng: number } | null, 
 // ───────────────────────── 0009 (fase 5): teams ─────────────────────────
 
 type Pt = { lat: number; lng: number };
-const NEUTRAL = "#9aa3b2";
+const NEUTRAL = "#5f7268";
 
 /**
  * Team objectives + teammates: flags (owner colour, capture ring tinted by
@@ -365,7 +447,7 @@ export function addTeamLayer(m: MlMap) {
     type: "circle",
     source: "team",
     filter: ["==", ["get", "kind"], "flag"],
-    paint: { "circle-radius": 9, "circle-color": ["get", "color"], "circle-stroke-color": "#111827", "circle-stroke-width": 3 },
+    paint: { "circle-radius": 9, "circle-color": ["get", "color"], "circle-stroke-color": "#10251d", "circle-stroke-width": 3 },
   });
   m.addLayer({
     id: "team-flag-label",
@@ -373,7 +455,7 @@ export function addTeamLayer(m: MlMap) {
     source: "team",
     filter: ["==", ["get", "kind"], "flag"],
     layout: { "text-field": ["get", "label"], "text-size": 13, "text-offset": [0, -1.6], "text-allow-overlap": true },
-    paint: { "text-color": "#ffffff", "text-halo-color": "#111827", "text-halo-width": 2 },
+    paint: { "text-color": "#10251d", "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
   });
   m.addLayer({
     id: "team-mate",
@@ -388,7 +470,7 @@ export function addTeamLayer(m: MlMap) {
     source: "team",
     filter: ["any", ["==", ["get", "kind"], "mate"], ["==", ["get", "kind"], "msg"]],
     layout: { "text-field": ["get", "label"], "text-size": 12, "text-offset": [0, 1.4], "text-allow-overlap": true },
-    paint: { "text-color": "#ffffff", "text-halo-color": "#111827", "text-halo-width": 2 },
+    paint: { "text-color": "#10251d", "text-halo-color": "#ffffff", "text-halo-width": 2.5 },
   });
   m.addLayer({
     id: "team-msg",
@@ -438,7 +520,7 @@ export function setTeam(m: MlMap, d: TeamMapData | null) {
     );
   }
   if (d.relay) {
-    const gold = "#f5b800";
+    const gold = "#ff7a1a";
     const baseColor = d.relay.target === "base" ? gold : NEUTRAL;
     features.push(
       { type: "Feature", properties: { kind: "area", color: baseColor, line: baseColor, taking: false }, geometry: { type: "Polygon", coordinates: [circleRing(d.relay.base, d.relay.r)] } },

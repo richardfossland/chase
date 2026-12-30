@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { circleRing, ringArea, type LngLat } from "@/lib/geo";
-import { IconArrowLeft } from "@/lib/client/ui/icons";
+import { PageBar } from "@/lib/client/ui/brand";
+import { buttonClass } from "@/lib/client/ui/classes";
 import { no } from "@/lib/locale/no";
 import { loadMapLibre } from "@/lib/map/maplibre";
 import { DEFAULT_CENTER, kartverketStyle } from "@/lib/map/style";
@@ -33,6 +34,7 @@ export default function AreaMapDemo() {
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [radius, setRadius] = useState(150);
   const [gpsError, setGpsError] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +43,7 @@ export default function AreaMapDemo() {
       if (cancelled || !container.current) return;
       const m = new Map({
         container: container.current,
-        style: kartverketStyle("topo"),
+        style: kartverketStyle("topo", true),
         center: DEFAULT_CENTER,
         zoom: 15,
         attributionControl: { compact: true },
@@ -65,14 +67,15 @@ export default function AreaMapDemo() {
           id: "area-fill",
           type: "fill",
           source: AREA_SOURCE,
-          paint: { "fill-color": "#ebb84b", "fill-opacity": 0.15 },
+          paint: { "fill-color": "#ff7a1a", "fill-opacity": 0.15 },
         });
         m.addLayer({
           id: "area-line",
           type: "line",
           source: AREA_SOURCE,
-          paint: { "line-color": "#ebb84b", "line-width": 3 },
+          paint: { "line-color": "#ff7a1a", "line-width": 5 },
         });
+        setReady(true);
         geo.trigger();
       });
       map.current = m;
@@ -85,41 +88,30 @@ export default function AreaMapDemo() {
   }, []);
 
   useEffect(() => {
-    const m = map.current;
-    if (!m || !center) return;
-    const apply = () => {
-      const src = m.getSource<GeoJSONSource>(AREA_SOURCE);
-      src?.setData(areaFeature(center, radius));
-    };
-    if (m.isStyleLoaded()) apply();
-    else m.once("load", apply);
-  }, [center, radius]);
+    if (!ready || !center) return;
+    map.current?.getSource<GeoJSONSource>(AREA_SOURCE)?.setData(areaFeature(center, radius));
+  }, [ready, center, radius]);
 
   const area = Math.PI * radius * radius;
   const ringAreaM2 = center ? ringArea(circleRing(center, radius)) : area;
 
   return (
-    <div className="relative h-dvh w-full">
+    <div className="flex h-dvh flex-col">
+      <PageBar href="/" back={no.map.back} title={no.map.title} />
       {/* maplibre-gl.css is unlayered and sets .maplibregl-map{position:relative},
           which beats Tailwind's layered utilities — so position a wrapper and
           let the map element just fill it. */}
-      <div className="absolute inset-0">
-        <div ref={container} className="h-full w-full" />
+      <div className="relative min-h-0 flex-1">
+        <div className="absolute inset-0">
+          <div ref={container} className="h-full w-full" />
+        </div>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="m-sheet-in pointer-events-auto mx-auto max-w-md rounded-[1.75rem] bg-ink-2 p-5 shadow-[var(--shadow-float)]">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="text-lg font-extrabold">{no.map.circleAroundMe}</h1>
-            <Link href="/" className="inline-flex min-h-12 items-center gap-1.5 text-sm font-bold text-txt-dim hover:text-txt">
-              <IconArrowLeft size={16} />
-              {no.map.back}
-            </Link>
-          </div>
-          <p className="text-sm text-txt-dim">{no.map.hint}</p>
-          <label className="mt-4 block">
-            <span className="flex justify-between text-sm font-semibold">
+      <div className="bg-ink-2 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-xl">
+          <label className="block">
+            <span className="font-display flex items-baseline justify-between text-2xl font-extrabold">
               <span>{no.map.radius(radius)}</span>
-              <span className="text-txt-dim">{no.map.area(ringAreaM2)}</span>
+              <span className="text-lg font-bold text-txt-dim">{no.map.area(ringAreaM2)}</span>
             </span>
             <input
               type="range"
@@ -128,15 +120,20 @@ export default function AreaMapDemo() {
               step={10}
               value={radius}
               onChange={(e) => setRadius(Number(e.target.value))}
-              className="mt-1 h-12 w-full cursor-pointer accent-gold"
+              className="mt-1 h-12 w-full cursor-pointer accent-skog"
             />
           </label>
-          {accuracy !== null && (
-            <p className={`mt-2 text-sm font-semibold ${accuracy <= 15 ? "text-ok-text" : accuracy <= 30 ? "text-warn-text" : "text-danger-text"}`}>
+          {accuracy !== null ? (
+            <p className={`font-semibold ${accuracy <= 15 ? "text-ok-text" : accuracy <= 30 ? "text-warn-text" : "text-danger-text"}`}>
               {no.map.accuracy(accuracy)}
             </p>
+          ) : (
+            !gpsError && <p className="text-txt-dim">{no.map.hint}</p>
           )}
-          {gpsError && <p className="mt-2 rounded-xl bg-danger/10 px-3 py-2 text-sm font-semibold text-danger-text">{no.map.noGps}</p>}
+          {gpsError && <p className="rounded-xl bg-danger px-3.5 py-2.5 font-semibold text-white">{no.map.noGps}</p>}
+          <Link href="/ny" className={buttonClass("primary", "lg", "mt-3 w-full")}>
+            {no.map.makeSession}
+          </Link>
         </div>
       </div>
     </div>

@@ -9,9 +9,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 import { useEffect, useMemo, useState } from "react";
 
-import { PodiumCard } from "@/lib/client/Ceremony";
 import { identity } from "@/lib/client/identity";
 import { QRCode } from "@/lib/client/QRCode";
+import { cx } from "@/lib/client/ui";
+import { Skjerm } from "@/lib/client/ui/brand";
 import { IconCheck, IconZap } from "@/lib/client/ui/icons";
 import { no } from "@/lib/locale/no";
 import { formatClock, phaseLeftS } from "@/lib/rules/game";
@@ -66,13 +67,37 @@ export default function BigScreen({ sessionId }: { sessionId: string }) {
     const last = c.revealed[c.revealed.length - 1];
     return (
       <Full>
-        <p className="text-2xl font-black uppercase tracking-[0.3em] text-gold-text">{prize.title}</p>
         {c.step === 0 || !last ? (
-          <p className="m-rise-in mt-12 text-8xl font-black tracking-tight">{prize.intro}</p>
+          <>
+            <Skjerm size={96} />
+            <p className="m-rise-in mt-8 text-8xl font-black">{prize.intro}</p>
+          </>
         ) : (
-          <div key={c.step} className="m-scale-in mt-10 w-full max-w-3xl xl:[zoom:1.4]">
-            <p className="mb-5 text-center text-2xl font-bold text-txt-dim">{prize.of(Math.min(c.step, c.total), c.total)}</p>
-            <PodiumCard podium={last} big />
+          <div key={c.step} className="flex min-h-0 w-full max-w-6xl flex-1 flex-col self-stretch" data-testid="podium">
+            <div className="flex items-end justify-between gap-6 text-left">
+              <h1 className="text-6xl leading-none font-black xl:text-8xl">{no.ceremony.cats[last.cat] ?? last.cat}</h1>
+              <p className="font-display text-3xl font-bold text-txt-dim">{prize.of(Math.min(c.step, c.total), c.total)}</p>
+            </div>
+            <ol className="mx-auto mt-auto -mb-8 flex w-full max-w-5xl items-end justify-center gap-4">
+              {[1, 0, 2].map((k) => {
+                const e = last.entries[k];
+                if (!e) return null;
+                return (
+                  <li key={k} className="min-w-0 flex-1">
+                    <p className="flex items-center justify-center gap-3 text-4xl leading-tight font-black [overflow-wrap:anywhere] xl:text-6xl">
+                      {e.color && <span className="size-8 flex-none rounded-full border-4 border-white" style={{ background: e.color }} aria-hidden />}
+                      <span className="min-w-0">{e.nickname}</span>
+                    </p>
+                    <p className="mt-2 mb-4 text-3xl font-semibold tabular-nums xl:text-4xl">{no.ceremony.value(last.cat, e.value === null ? null : Number(e.value))}</p>
+                    <p
+                      className={cx("m-sheet-in rounded-t-2xl pt-6 text-8xl leading-none font-black text-on-accent", k === 0 ? "h-[45vh] bg-gold" : k === 1 ? "h-[31vh] bg-white" : "h-[22vh] bg-white")}
+                    >
+                      {e.place}
+                    </p>
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         )}
       </Full>
@@ -82,26 +107,28 @@ export default function BigScreen({ sessionId }: { sessionId: string }) {
   if (snap.status === "lobby") {
     return (
       <Full>
-        <div className="m-rise-in flex flex-col items-center">
-          <p className="text-3xl font-black uppercase tracking-[0.3em] text-txt-dim">{no.host.lobbyTitle}</p>
-          <div className="mt-12 flex flex-wrap items-center justify-center gap-20">
-            {origin && (
-              <div className="rounded-[2.5rem] bg-white p-6 shadow-[var(--shadow-float)]">
-                <QRCode value={`${origin}/j/${snap.pin}`} size={380} />
-              </div>
-            )}
-            <div className="text-left">
-              <p className="text-2xl font-bold uppercase tracking-[0.2em] text-txt-dim">{no.host.pin}</p>
-              <p className="font-mono text-[11rem] font-black leading-none tracking-[0.12em]">{snap.pin}</p>
-              <span className="mt-5 block h-2 w-32 rounded-full bg-gold" aria-hidden />
-              {origin && (
-                <p className="mt-6 text-3xl font-bold text-txt-dim">
-                  {no.host.scan} <span className="text-txt">{origin.replace(/^https?:\/\//, "")}</span>
-                </p>
-              )}
+        <div className="flex flex-wrap items-center justify-center gap-16 text-left">
+          {origin && (
+            <div className="rounded-3xl bg-white p-8">
+              <QRCode value={`${origin}/j/${snap.pin}`} size={420} />
             </div>
+          )}
+          <div>
+            <p className="flex items-center gap-5 text-5xl font-black">
+              <Skjerm size={52} />
+              {no.landing.join}
+            </p>
+            <p className="font-display mt-4 text-[10rem] leading-none font-extrabold tabular-nums">
+              {snap.pin.slice(0, 3)} {snap.pin.slice(3)}
+            </p>
+            {origin && <p className="font-display mt-5 text-4xl font-bold text-txt-dim">{origin.replace(/^https?:\/\//, "")}</p>}
+            <p className="mt-10 text-5xl font-black">
+              <span key={snap.players.length} className="m-pop mr-4 inline-block text-8xl text-gold tabular-nums">
+                {snap.players.length}
+              </span>
+              {sc.joined(snap.players.length)}
+            </p>
           </div>
-          <p key={snap.players.length} className="m-pop mt-16 text-6xl font-black tabular-nums">{sc.players(snap.players.length)}</p>
         </div>
       </Full>
     );
@@ -128,26 +155,28 @@ export default function BigScreen({ sessionId }: { sessionId: string }) {
           onSelect={() => {}}
         />
       </div>
-      <aside className="flex flex-col gap-10 border-l border-line bg-ink-2 p-10">
-        <div key={`${snap.status}-${r?.idx ?? -1}`} className="m-fade-in">
-          <p className="text-xl font-bold uppercase tracking-[0.2em] text-txt-dim">{no.host.status[snap.status] ?? snap.status}</p>
-          {r && <p className="mt-2 text-4xl font-black leading-tight">{roundName}</p>}
-          {r && <p className="mt-1 text-2xl font-bold text-txt-dim">{no.host.round.of(r.idx + 1, r.count)}</p>}
+      <aside className="flex flex-col gap-8 bg-ink p-10">
+        <div key={`${snap.status}-${r?.idx ?? -1}`}>
+          <p className="text-5xl leading-tight font-black">{r ? roundName : no.host.status[snap.status]}</p>
+          {r && (
+            <p className="font-display mt-1 text-2xl font-bold text-txt-dim">
+              {no.host.round.of(r.idx + 1, r.count)}
+              {snap.status !== "live" && `, ${(no.host.status[snap.status] ?? snap.status).toLowerCase()}`}
+            </p>
+          )}
           {r?.practice && <p className="mt-2 text-2xl font-black text-gold-text">{no.host.round.practice}</p>}
           {hideLive && <p className="mt-2 text-2xl font-black text-gold-text">{hideLeft > 0 ? no.host.round.hideBoard(hideLeft) : no.host.round.hideBoardLive}</p>}
           {snap.playlist_done ? (
-            <p className="mt-8 flex items-start gap-4 text-4xl font-black leading-tight">
-              <span className="mt-1 grid size-12 shrink-0 place-items-center rounded-full bg-ok text-on-accent" aria-hidden>
-                <IconCheck size={28} />
-              </span>
+            <p className="mt-8 flex items-start gap-4 text-4xl leading-tight font-black">
+              <IconCheck size={44} className="shrink-0 text-ok-text" />
               {no.host.round.done}
             </p>
           ) : (
-            <p className="mt-3 font-mono text-[7.5rem] font-black leading-none tabular-nums">{formatClock(left)}</p>
+            <p className="font-display mt-6 text-[9rem] leading-none font-extrabold tabular-nums">{formatClock(left)}</p>
           )}
         </div>
         {ev && (
-          <div key={ev.kind} className="m-drop-in rounded-[1.5rem] bg-gold px-6 py-5 text-on-accent shadow-[var(--shadow-float)]">
+          <div key={ev.kind} className="m-drop-in rounded-2xl bg-warn px-6 py-5 text-on-accent">
             <p className="flex items-center gap-3 text-3xl font-black">
               <IconZap size={30} className="shrink-0" />
               {no.events.kinds[ev.kind]}
@@ -157,10 +186,10 @@ export default function BigScreen({ sessionId }: { sessionId: string }) {
         )}
         {teams.length >= 2 && (
           <div>
-            <p className="text-xl font-bold uppercase tracking-[0.2em] text-txt-dim">{sc.teams}</p>
-            <div className="mt-4 space-y-3">
+            <p className="sr-only">{sc.teams}</p>
+            <div className="space-y-3">
               {teams.map((t) => (
-                <div key={t.n} className="flex items-center justify-between rounded-[1.25rem] px-5 py-3.5 text-3xl font-black transition-transform duration-[var(--dur-3)]" style={{ background: t.color, color: t.color === "#f5b800" ? "#111827" : "#fff" }}>
+                <div key={t.n} className="flex items-center justify-between rounded-2xl px-6 py-4 text-4xl font-black transition-transform duration-[var(--dur-3)]" style={{ background: t.color, color: t.color === "#f5b800" ? "#10251d" : "#fff" }}>
                   <span>{t.name}</span>
                   <span className="tabular-nums">
                     {r?.relay && <span className="mr-3 text-xl opacity-80">{no.relay.legs(r.relay.legs[String(t.n)] ?? 0)}</span>}
@@ -171,7 +200,7 @@ export default function BigScreen({ sessionId }: { sessionId: string }) {
             </div>
           </div>
         )}
-        <p className="mt-auto text-3xl font-black text-txt-dim">{sc.join(snap.pin)}</p>
+        <p className="font-display mt-auto text-3xl font-bold text-txt-dim">{sc.join(snap.pin)}</p>
       </aside>
     </div>
   );

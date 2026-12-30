@@ -55,7 +55,7 @@ const CHIP: Record<ChipTone, string> = {
 };
 export function Chip({ children, tone = "neutral", className }: { children: ReactNode; tone?: ChipTone; className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold", CHIP[tone], className)}>
+    <span className={cx("inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-sm font-bold", CHIP[tone], className)}>
       {children}
     </span>
   );
@@ -109,12 +109,12 @@ export function Sheet({
   if (!item) return null;
   return (
     <div
-      className={cx("fixed inset-0 z-40 flex items-end bg-black/35 lg:items-center lg:justify-center", leaving ? "m-fade-out" : "m-fade-in")}
+      className={cx("fixed inset-0 z-40 flex items-end bg-[#10251d]/45 lg:items-center lg:justify-center", leaving ? "m-fade-out" : "m-fade-in")}
       onClick={onClose}
     >
       <div
         className={cx(
-          "max-h-[82dvh] w-full overflow-y-auto rounded-t-[1.75rem] bg-ink-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] lg:max-w-md lg:rounded-[1.75rem]",
+          "max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl bg-ink-2 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] lg:max-w-md lg:rounded-2xl",
           leaving ? "ui-sheet-out" : "ui-sheet-in",
         )}
         onClick={(e) => e.stopPropagation()}
@@ -123,7 +123,7 @@ export function Sheet({
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-ink-3 lg:hidden" aria-hidden />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="text-lg font-black">{title}</div>
+          <div className="font-display text-3xl font-black">{title}</div>
           <button type="button" className="ui-press -mr-2 grid size-12 place-items-center rounded-full text-txt-dim hover:bg-ink-3 hover:text-txt" aria-label={closeLabel} onClick={onClose}>
             <IconX />
           </button>
@@ -148,14 +148,14 @@ export function Toast({ toast }: { toast: { id: number | string; label?: string;
       )}
       role="status"
     >
-      {item.label && <p className="text-xs font-bold uppercase tracking-wide text-gold-text">{item.label}</p>}
-      <p className="mt-1 text-xl font-black">{item.text}</p>
+      {item.label && <p className="font-semibold text-gold-text">{item.label}</p>}
+      <p className="font-display text-2xl font-extrabold leading-tight">{item.text}</p>
     </div>
   );
 }
 
 /* ── Confetti (pupil celebration; pure CSS, no canvas) ──────────────── */
-const CONFETTI = ["#ebb84b", "#ff5a4e", "#3d9bff", "#4fd18b", "#f2d58a", "#ffffff"];
+const CONFETTI = ["#ff7a1a", "#ffd24a", "#ffffff", "#ff9143", "#c9ded2", "#ff5fb4"];
 function confettiBits(pieces: number, seed: number) {
   let s = seed * 9301 + 49297;
   const rnd = () => {

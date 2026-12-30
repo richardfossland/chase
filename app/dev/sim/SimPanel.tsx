@@ -13,12 +13,12 @@ import type { SessionGeo } from "@/lib/client/api";
 import { BEHAVIOURS, defaultMix, httpTransport, parseMix, startSwarm, summarize, type SimPlayer, type SimStats } from "@/lib/sim";
 
 const KIND_COLOUR: Record<string, string> = {
-  runner: "#3d9bff",
+  runner: "#1259c3",
   hider: "#a78bfa",
-  wanderer: "#ffb020",
-  forbidden: "#ff5a4e",
+  wanderer: "#ffd24a",
+  forbidden: "#b80f78",
   dropout: "#9ca3af",
-  sos: "#ff3b30",
+  sos: "#c81e1e",
   cheater: "#f472b6",
   jitter: "#22d3ee",
 };
@@ -172,7 +172,7 @@ export default function SimPanel() {
           type: "Feature" as const,
           properties: {
             colour: p.lastFix ? KIND_COLOUR[p.kind] : "#4b5563",
-            stroke: danger ? "#ff3b30" : "#ffffff",
+            stroke: danger ? "#c81e1e" : "#ffffff",
           },
           geometry: { type: "Point" as const, coordinates: [pos.lng, pos.lat] },
         };
@@ -187,7 +187,7 @@ export default function SimPanel() {
     <main className="grid min-h-dvh gap-3 p-3 lg:grid-cols-[24rem_1fr]">
       <section className="space-y-3 text-sm">
         <h1 className="text-xl font-black">
-          <span className="text-gold-text">Chase</span> · GPS-simulator
+          <span className="text-gold-text">Chase</span>, GPS-simulator
         </h1>
 
         <fieldset className="space-y-2 rounded-xl border border-line p-3">
@@ -225,7 +225,7 @@ export default function SimPanel() {
             <input type="range" min={1} max={60} value={n} onChange={(e) => setN(Number(e.target.value))} className="block w-full accent-gold" />
           </label>
           <input className={`${input} w-full`} placeholder="Blanding, f.eks. runner:20,sos:1 (tom = standard)" value={mix} onChange={(e) => setMix(e.target.value)} />
-          <p className="text-xs text-txt-dim">{BEHAVIOURS.join(" · ")}</p>
+          <p className="text-xs text-txt-dim">{BEHAVIOURS.join(", ")}</p>
           <label className="flex items-center gap-2">
             Seed
             <input className={`${input} w-24`} type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value))} />
@@ -242,13 +242,13 @@ export default function SimPanel() {
 
         {summary && (
           <div className="rounded-xl border border-line p-3 font-mono text-xs" data-testid="sim-summary">
-            <p>tid {summary.seconds}s · ticks {summary.ticks}</p>
+            <p>tid {summary.seconds}s, ticks {summary.ticks}</p>
             <p>
-              tick p50 {summary.tickMs.p50} ms · p95 {summary.tickMs.p95} ms · maks {summary.tickMs.max} ms
+              tick p50 {summary.tickMs.p50} ms, p95 {summary.tickMs.p95} ms, maks {summary.tickMs.max} ms
             </p>
             <p>
               alarmer sett {summary.alarms.seen}/{summary.alarms.expected}
-              {summary.alarms.maxDelayS !== null ? ` · verst ${summary.alarms.maxDelayS.toFixed(1)} s` : ""}
+              {summary.alarms.maxDelayS !== null ? `, verst ${summary.alarms.maxDelayS.toFixed(1)} s` : ""}
             </p>
             {summary.alarms.pending.length > 0 && <p className="text-warn-text">venter: {summary.alarms.pending.join(", ")}</p>}
             {Object.keys(summary.errors).length > 0 && <p className="text-danger-text">feil {JSON.stringify(summary.errors)}</p>}

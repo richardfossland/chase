@@ -69,7 +69,7 @@ export const ceremony = {
     toCards: "Vis «ditt beste»",
     back: "Tilbake",
     cardsShown: "Alle ser nå sitt «ditt beste»-kort.",
-    againCount: (y: number, n: number) => `Vil spille igjen: ${y} ja · ${n} nei`,
+    againCount: (y: number, n: number) => `Vil spille igjen: ${y} ja, ${n} nei`,
     teacherAgain: "Vil du bruke Chase igjen?",
     end: "Avslutt økta",
     none: "Ingen paller i dag. Alle får sitt «ditt beste».",

@@ -1,106 +1,105 @@
 "use client";
 
+import { useState } from "react";
+
 import { Button, cx } from "@/lib/client/ui";
-import { IconFlag, IconPrinter, IconX } from "@/lib/client/ui/icons";
+import { IconPencil, IconPrinter, IconTrash } from "@/lib/client/ui/icons";
 import { no } from "@/lib/locale/no";
 import { POSTS_MAX, POST_NAME_MAX, type FixedPost } from "@/lib/rules/library";
 
-import { Note, field } from "./parts";
+import { Note, field, iconBtn } from "./parts";
 
 const t = no.wizard.fixedPosts;
 
 /** «Faste poster» in the wizard's area step: list + options. The map itself (tap to place, drag to move) lives in Wizard. */
 export function PostsEditor(props: {
   posts: FixedPost[];
-  placing: boolean;
   outside: number;
   canSave: boolean;
   saveError: string | null;
   name: string;
   onName: (name: string) => void;
-  onPlacing: (on: boolean) => void;
   onChange: (posts: FixedPost[]) => void;
   onSavePrint: () => void;
 }) {
-  const { posts, placing } = props;
+  const { posts } = props;
+  const [editing, setEditing] = useState<number | null>(null);
   const set = (i: number, patch: Partial<FixedPost>) => props.onChange(posts.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const hasQr = posts.some((p) => p.qr);
+  const check = "flex min-h-12 items-center gap-2.5 text-lg";
 
   return (
-    <section className="mt-6 border-t border-line pt-5" data-testid="fixed-posts">
-      <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-txt-dim">
-        <IconFlag size={16} />
-        {t.title}
-        {posts.length > 0 && <span className="font-semibold normal-case">· {t.count(posts.length)}</span>}
-      </h3>
-      <p className="mt-1 text-sm text-txt-dim">{placing ? t.placing : t.lead}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button
-          variant={placing ? "primary" : "secondary"}
-          size="sm"
-          className="min-h-12 gap-2"
-          disabled={!placing && posts.length >= POSTS_MAX}
-          onClick={() => props.onPlacing(!placing)}
-          data-testid="add-posts"
-        >
-          {placing ? t.done : t.add}
-        </Button>
-      </div>
-      {posts.length >= POSTS_MAX && <p className="mt-2 text-sm text-txt-dim">{t.max}</p>}
+    <section data-testid="fixed-posts">
+      <p className="mt-1 leading-snug text-txt-dim">
+        {posts.length >= POSTS_MAX ? t.max : t.placing} {posts.length === 0 && t.lead}
+      </p>
 
       {posts.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="mt-3 divide-y divide-line">
           {posts.map((p, i) => (
-            <li key={i} className="rounded-2xl bg-ink p-3" data-testid="fixed-post">
-              <div className="flex items-center gap-2">
-                <span className="grid size-9 flex-none place-items-center rounded-full bg-gold text-sm font-black text-on-accent">{i + 1}</span>
-                <input
-                  className={cx(field, "min-h-11 flex-1")}
-                  value={p.name ?? ""}
-                  maxLength={POST_NAME_MAX}
-                  placeholder={t.namePlaceholder}
-                  aria-label={`${t.name} ${t.marker(i + 1)}`}
-                  onChange={(e) => set(i, { name: e.target.value || undefined })}
-                />
+            <li key={i} className="py-2" data-testid="fixed-post">
+              <div className="flex items-center gap-3">
+                <span
+                  className={cx("font-display grid size-10 flex-none place-items-center rounded-full border-[3px] border-gold text-lg font-bold text-on-accent", p.kind === "golden" ? "bg-warn" : "bg-white")}
+                >
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-display block truncate text-lg leading-tight font-bold">{p.name || t.marker(i + 1)}</span>
+                  <span className="block text-base text-txt-dim">{[p.kind === "golden" ? t.golden : null, p.qr ? t.qr : t.gps].filter(Boolean).join(", ")}</span>
+                </span>
+                <button type="button" className={iconBtn} aria-label={t.edit(i + 1)} aria-expanded={editing === i} onClick={() => setEditing(editing === i ? null : i)}>
+                  <IconPencil size={20} />
+                </button>
                 <button
                   type="button"
-                  className="ui-press grid size-11 flex-none place-items-center rounded-full text-txt-dim hover:bg-ink-3"
+                  className={iconBtn}
                   aria-label={t.remove(i + 1)}
-                  onClick={() => props.onChange(posts.filter((_, j) => j !== i))}
+                  onClick={() => {
+                    setEditing(null);
+                    props.onChange(posts.filter((_, j) => j !== i));
+                  }}
                 >
-                  <IconX size={18} />
+                  <IconTrash size={20} />
                 </button>
               </div>
-              <div className="mt-2 flex flex-wrap gap-4 text-sm font-bold">
-                <label className="flex min-h-10 items-center gap-2">
-                  <input type="checkbox" className="size-5 accent-gold" checked={p.kind === "golden"} onChange={(e) => set(i, { kind: e.target.checked ? "golden" : "normal" })} />
-                  {t.golden}
-                </label>
-                <label className="flex min-h-10 items-center gap-2">
+              {editing === i && (
+                <div className="m-fade-in pt-2 pb-2">
                   <input
-                    type="checkbox"
-                    className="size-5 accent-gold"
-                    checked={p.qr}
-                    onChange={(e) => set(i, { qr: e.target.checked })}
+                    className={field}
+                    value={p.name ?? ""}
+                    maxLength={POST_NAME_MAX}
+                    placeholder={t.namePlaceholder}
+                    aria-label={`${t.name} ${t.marker(i + 1)}`}
+                    onChange={(e) => set(i, { name: e.target.value || undefined })}
                   />
-                  {t.qr}
-                </label>
-              </div>
+                  <div className="mt-1 flex flex-wrap gap-x-6">
+                    <label className={check}>
+                      <input type="checkbox" className="size-6 accent-skog" checked={p.kind === "golden"} onChange={(e) => set(i, { kind: e.target.checked ? "golden" : "normal" })} />
+                      {t.golden}
+                    </label>
+                    <label className={check}>
+                      <input type="checkbox" className="size-6 accent-skog" checked={p.qr} onChange={(e) => set(i, { qr: e.target.checked })} />
+                      {t.qr}
+                    </label>
+                  </div>
+                  <p className="text-base text-txt-dim">{t.qrHint}</p>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {posts.length > 0 && <p className="mt-2 text-xs text-txt-dim">{t.qrHint}</p>}
       {props.outside > 0 && <Note tone="danger">{t.outsideNote}</Note>}
 
       {hasQr && props.canSave && (
-        <div className="mt-4 flex flex-wrap items-end gap-2">
-          <label className="min-w-40 flex-1 text-sm font-bold">
+        <div className="mt-4 rounded-2xl bg-ink-3 p-4">
+          <label className="font-display block text-lg font-bold">
             {t.areaName}
-            <input className={cx(field, "mt-1")} value={props.name} maxLength={80} onChange={(e) => props.onName(e.target.value)} />
+            <input className={cx(field, "mt-1.5 font-sans font-normal")} value={props.name} maxLength={80} onChange={(e) => props.onName(e.target.value)} />
           </label>
-          <Button variant="secondary" size="sm" className="min-h-12 gap-2" onClick={props.onSavePrint} data-testid="save-print">
-            <IconPrinter size={18} />
+          <Button variant="secondary" className="mt-3 w-full" onClick={props.onSavePrint} data-testid="save-print">
+            <IconPrinter size={20} />
             {t.savePrint}
           </Button>
         </div>

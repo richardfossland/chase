@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 
 import QrClaim from "./QrClaim";
 
-export const viewport: Viewport = { themeColor: "#0e1117" };
+export const viewport: Viewport = { themeColor: "#10362b" };
 export const metadata: Metadata = { title: "Post – Chase", robots: { index: false } };
 
 // A physical QR post opened with the phone's own camera app (PLAN §3.1).

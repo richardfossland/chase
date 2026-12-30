@@ -42,7 +42,7 @@ export const library = {
     printCards: "Skriv ut QR-kort",
     // /bibliotek/omrade/[id]/utskrift (0016): one A4 card per fixed QR post.
     print: {
-      title: "QR-kort til faste poster",
+      title: "QR-kort",
       lead: "Ett kort per post. Skriv ut, klipp ut og heng opp på stedet som er markert i kartet.",
       info: "Kortene virker i alle økter som bruker dette området, så du kan bruke dem om igjen.",
       print: "Skriv ut",

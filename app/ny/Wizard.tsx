@@ -9,20 +9,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, api, type LibArea, type LibPlan, type Library } from "@/lib/client/api";
 import { Button, Chip, cx } from "@/lib/client/ui";
+import { MapThumb, Skjerm, type MapScene } from "@/lib/client/ui/brand";
+import { ROUND_KINDS, kindOf, planOf } from "@/lib/client/visibleModes";
+import { addMarks } from "@/lib/map/layers";
 import {
-  IconAlert,
   IconBan,
   IconBook,
   IconCheck,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconCircle,
-  IconClock,
-  IconEyeOff,
   IconFlag,
-  IconMapPin,
-  IconLocate,
   IconPencil,
   IconRepeat,
+  IconShape,
   IconUndo,
   IconX,
 } from "@/lib/client/ui/icons";
@@ -46,8 +47,8 @@ import { loadMapLibre } from "@/lib/map/maplibre";
 import { clampBots, DEMO_DEFAULT_BOTS, DEMO_MAX_BOTS, DEMO_MIN_BOTS, startDemoBots } from "@/lib/client/demoBots";
 import { DEFAULT_CENTER, kartverketStyle } from "@/lib/map/style";
 
-import { FLAG_SVG, IconSpread } from "./icons";
-import { Disclosure, Note, SheetFooter, card, field, segment } from "./parts";
+import { ASSEMBLY_SVG } from "./icons";
+import { Note, SheetFooter, field, tile } from "./parts";
 import { PostsEditor } from "./PostsEditor";
 import { RoundsStep } from "./RoundsStep";
 
@@ -84,9 +85,11 @@ function polygonFeature(ring: LngLat[]): Feature {
 }
 
 /** Default assembly point: inside the area and ≥ 30 m from every blocked area if possible. */
-function defaultAssembly(area: LngLat[], forbidden: LngLat[][]): LngLat {
+function defaultAssembly(area: LngLat[], forbidden: LngLat[][], besideCentre = false): LngLat {
   const c = ringCenter(area);
-  const candidates: LngLat[] = [c];
+  // In a circle the centre has the drag handle, so the møteplass starts beside it (south-west).
+  const sw = area[Math.floor(area.length * 0.62)];
+  const candidates: LngLat[] = besideCentre ? [[c[0] + (sw[0] - c[0]) * 0.45, c[1] + (sw[1] - c[1]) * 0.45], c] : [c];
   for (const f of [0.5, 0.75]) {
     for (const v of area) candidates.push([c[0] + (v[0] - c[0]) * f, c[1] + (v[1] - c[1]) * f]);
   }
@@ -98,11 +101,13 @@ function errorText(code: string): string {
   return (t.errors as Record<string, string>)[code] ?? (no.demo.errors as Record<string, string>)[code] ?? t.errors.default;
 }
 
-const SESSION_CARDS: { id: Extract<TemplateId, "postjakt" | "smittejakt" | "gjemsel">; Icon: (p: { size?: number; className?: string }) => React.ReactNode }[] = [
-  { id: "postjakt", Icon: IconMapPin },
-  { id: "smittejakt", Icon: IconSpread },
-  { id: "gjemsel", Icon: IconEyeOff },
+const SESSION_CARDS: { id: Extract<TemplateId, "postjakt" | "smittejakt" | "gjemsel">; scene: MapScene }[] = [
+  { id: "postjakt", scene: "posts" },
+  { id: "smittejakt", scene: "tag" },
+  { id: "gjemsel", scene: "hide" },
 ];
+
+const MORE_KINDS = ROUND_KINDS.filter((k) => !["posts", "convert", "hide"].includes(k));
 
 const hasContent = (lib: Library | null) => !!lib && (lib.areas.length > 0 || lib.plans.length > 0);
 
@@ -170,8 +175,7 @@ export default function Wizard() {
   }, []);
   const [phone, setPhone] = useState("");
   const [plan, setPlan] = useState<Plan>(() => structuredClone(TEMPLATES.postjakt));
-  const [openAdvanced, setOpenAdvanced] = useState(false);
-  const [openDemo, setOpenDemo] = useState(false);
+    const [openDemo, setOpenDemo] = useState(false);
   const [voice, setVoice] = useState(false);
   const [checks, setChecks] = useState<boolean[]>(t.ready.checks.map(() => false));
   // 0010: the teacher's library («Samme som sist», mission and quiz packs).
@@ -237,8 +241,8 @@ export default function Wizard() {
   useEffect(() => {
     if (!areaRing || assemblyPinned.current) return;
      
-    setAssembly(defaultAssembly(areaRing, forbidden));
-  }, [areaRing, forbidden]);
+    setAssembly(defaultAssembly(areaRing, forbidden, areaMode === "circle"));
+  }, [areaRing, forbidden, areaMode]);
 
   // ── map setup ──
   useEffect(() => {
@@ -249,7 +253,7 @@ export default function Wizard() {
       ml.current = lib;
       const m = new lib.Map({
         container: container.current,
-        style: kartverketStyle("topo"),
+        style: kartverketStyle("topo", true),
         center: DEFAULT_CENTER,
         zoom: 16,
         attributionControl: { compact: true },
@@ -270,18 +274,21 @@ export default function Wizard() {
       });
       geo.on("error", () => setGpsState("error"));
       m.on("load", () => {
+        addMarks(m);
         m.addSource("area", { type: "geojson", data: EMPTY });
-        m.addLayer({ id: "area-fill", type: "fill", source: "area", paint: { "fill-color": "#ebb84b", "fill-opacity": 0.14 } });
-        m.addLayer({ id: "area-line", type: "line", source: "area", paint: { "line-color": "#ebb84b", "line-width": 3 } });
+        m.addLayer({ id: "area-fill", type: "fill", source: "area", paint: { "fill-color": "#ff7a1a", "fill-opacity": 0.12 } });
+        m.addLayer({ id: "area-casing", type: "line", source: "area", layout: { "line-join": "round" }, paint: { "line-color": "#ffffff", "line-width": 9 } });
+        m.addLayer({ id: "area-line", type: "line", source: "area", layout: { "line-join": "round" }, paint: { "line-color": "#ff7a1a", "line-width": 5 } });
         m.addSource("forbidden", { type: "geojson", data: EMPTY });
-        m.addLayer({ id: "forbidden-fill", type: "fill", source: "forbidden", paint: { "fill-color": "#ff3b30", "fill-opacity": 0.3 } });
-        m.addLayer({ id: "forbidden-line", type: "line", source: "forbidden", paint: { "line-color": "#ff3b30", "line-width": 2 } });
+        m.addLayer({ id: "forbidden-fill", type: "fill", source: "forbidden", paint: { "fill-color": "#c81e1e", "fill-opacity": 0.2 } });
+        m.addLayer({ id: "forbidden-hatch", type: "fill", source: "forbidden", paint: { "fill-pattern": "hatch" } });
+        m.addLayer({ id: "forbidden-line", type: "line", source: "forbidden", paint: { "line-color": "#c81e1e", "line-width": 3 } });
         m.addSource("draft", { type: "geojson", data: EMPTY });
         m.addLayer({
           id: "draft-line",
           type: "line",
           source: "draft",
-          paint: { "line-color": "#14171e", "line-width": 2.5, "line-dasharray": [2, 1.5] },
+          paint: { "line-color": "#10251d", "line-width": 3, "line-dasharray": [2, 1.5] },
         });
         setReady(true);
         geo.trigger();
@@ -342,7 +349,7 @@ export default function Wizard() {
     if (!ready || !m || !lib || !drawTarget) return;
     draft.forEach((p, i) => {
       const el = document.createElement("div");
-      el.className = `size-7 rounded-full border-[3px] border-white shadow-lg ${drawTarget === "area" ? "bg-gold" : "bg-danger"}`;
+      el.className = `size-7 rounded-full border-[5px] bg-white ${drawTarget === "area" ? "border-gold" : "border-danger"}`;
       el.setAttribute("aria-label", t.area.corner(i + 1));
       const mk = new lib.Marker({ element: el, draggable: true }).setLngLat([p[0], p[1]]).addTo(m);
       mk.on("drag", () => {
@@ -401,7 +408,7 @@ export default function Wizard() {
     if (!ready || !m || !lib || step !== "area") return;
     fixedPosts.forEach((p, i) => {
       const el = document.createElement("div");
-      el.className = `grid size-9 cursor-grab place-items-center rounded-full border-[3px] border-white text-sm font-black shadow-lg ${p.kind === "golden" ? "bg-gold text-on-accent" : "bg-ink-2 text-txt"}`;
+      el.className = `font-display grid size-10 cursor-grab place-items-center rounded-full border-[4px] border-gold text-lg font-bold text-on-accent ${p.kind === "golden" ? "bg-warn" : "bg-white"}`;
       el.textContent = String(i + 1);
       el.setAttribute("aria-label", no.wizard.fixedPosts.marker(i + 1));
       const mk = new lib.Marker({ element: el, draggable: !drawTarget }).setLngLat([p.lng, p.lat]).addTo(m);
@@ -428,8 +435,8 @@ export default function Wizard() {
     }
     if (!assemblyMarker.current) {
       const el = document.createElement("div");
-      el.className = "grid size-12 cursor-grab place-items-center rounded-full border-[3px] border-white bg-ok text-white shadow-xl";
-      el.innerHTML = FLAG_SVG;
+      el.className = "t-assembly";
+      el.innerHTML = `${ASSEMBLY_SVG}<span>${t.assembly.label}</span>`;
       el.setAttribute("aria-label", t.assembly.label);
       const mk = new lib.Marker({ element: el, draggable: assemblyDrag }).setLngLat([assembly[0], assembly[1]]).addTo(m);
       mk.on("dragend", () => {
@@ -457,7 +464,7 @@ export default function Wizard() {
       ],
       {
         // The sheet's footprint is already map padding (see below); this is just breathing room.
-        padding: 36,
+        padding: 24,
         maxZoom: 18,
         duration: 500,
       },
@@ -470,7 +477,7 @@ export default function Wizard() {
   }, [fitArea]);
   const refitOnResize = useRef(false);
   useEffect(() => {
-    refitOnResize.current = step === "area" && !drawTarget;
+    refitOnResize.current = (step === "area" || step === "ready") && !drawTarget;
   }, [step, drawTarget]);
 
   // The sheet covers part of the map (bottom on phones, left on wide screens).
@@ -484,17 +491,20 @@ export default function Wizard() {
       // Layout sizes, not getBoundingClientRect() of the sheet: its slide-in
       // animation is a transform, which would make the footprint look smaller.
       const parent = el.parentElement;
-      if (!parent) return;
+      // Hidden or on its way out (the session was just created): MapLibre throws on a 0×0 map.
+      const box = m.getContainer();
+      if (!parent || !box.clientWidth || !box.clientHeight || !el.offsetHeight) return;
       const pr = parent.getBoundingClientRect();
       const cs = getComputedStyle(parent);
       const wide = window.matchMedia("(min-width: 1024px)").matches;
       const padding = wide
-        ? { top: 0, bottom: 0, right: 0, left: Math.round(pr.left + parseFloat(cs.paddingLeft) + el.offsetWidth) }
+        ? { top: 68, bottom: 0, right: 0, left: Math.round(pr.left + parseFloat(cs.paddingLeft) + el.offsetWidth) }
         : {
             top: 84,
             left: 0,
             right: 0,
-            bottom: Math.max(0, Math.round(window.innerHeight - pr.bottom + parseFloat(cs.paddingBottom) + el.offsetHeight)),
+            // On «Spill» the page covers the whole map: leave MapLibre some map to centre in.
+            bottom: Math.min(window.innerHeight - 84 - 76, Math.max(0, Math.round(window.innerHeight - pr.bottom + parseFloat(cs.paddingBottom) + el.offsetHeight))),
           };
       // In the area step a padding change re-fits the area, so a growing sheet
       // never leaves the circle hidden behind it.
@@ -514,7 +524,7 @@ export default function Wizard() {
   }, [ready, booted]);
 
   // Circle mode: move the circle by tapping the map or dragging its handle.
-  const circleEdit = ready && step === "area" && areaMode === "circle" && !drawTarget;
+  const circleEdit = ready && step === "area" && areaMode === "circle" && !drawTarget && !placing;
   useEffect(() => {
     const m = map.current;
     const lib = ml.current;
@@ -622,7 +632,6 @@ export default function Wizard() {
     setForbidden((a.forbidden?.coordinates ?? []).map((poly) => poly[0].slice(0, -1).map((p) => [p[0], p[1]] as LngLat)));
     setAssembly([a.assembly.lng, a.assembly.lat]);
     setFixedPostsRaw(structuredClone(a.posts ?? []));
-    if (a.posts?.length) setOpenAdvanced(true);
     savedAreaId.current = a.id;
     if (a.kind === "saved") setPostsAreaName(a.name);
     map.current?.jumpTo({ center: [a.assembly.lng, a.assembly.lat] });
@@ -732,13 +741,25 @@ export default function Wizard() {
   const idx = STEPS.indexOf(step);
   const areaNextBlocked = areaBlocked || !assembly || assemblyFar || assemblyForbidden || postsOutside > 0;
 
-  const head = (title: string) => (
-    <div className="flex items-start gap-3">
-      <h2 className="min-w-0 flex-1 pt-2.5 text-xl leading-snug font-black">{title}</h2>
+  const cancelDrawing = () => {
+    // No polygon yet: «Avbryt» goes back to the circle instead of trapping the teacher in draw mode.
+    if (drawTarget === "area" && !drawnArea) setAreaMode("circle");
+    cancelDraw();
+  };
+  const back = () => (drawTarget ? cancelDrawing() : placing ? setPlacing(false) : goTo(step === "ready" ? "area" : "start"));
+  const minutes = Math.round(planTotalS(plan) / 60);
+  const kinds = [...new Set(plan.rounds.filter((r) => !r.practice).map(kindOf))];
+  const planName = kinds.length === 1 ? t.playlist.modes[kinds[0]] : t.playlist.mixed;
+  const barBtn = "ui-press grid size-12 flex-none place-items-center rounded-[var(--radius-ctl)] hover:bg-skog-2 disabled:opacity-40";
+
+  const head = (title: string, extra?: React.ReactNode) => (
+    <div className="flex min-h-12 items-center gap-2">
+      <h2 className="min-w-0 flex-1 text-2xl leading-tight font-extrabold">{title}</h2>
+      {extra}
       {!drawTarget && (
         <button
           type="button"
-          className="ui-press -mt-1 -mr-2 grid size-12 flex-none place-items-center rounded-full text-txt-dim hover:bg-ink-3 hover:text-txt"
+          className="ui-press -mr-2 grid size-12 flex-none place-items-center rounded-full hover:bg-ink-3 lg:hidden"
           aria-expanded={!collapsed}
           aria-label={collapsed ? t.sheetShow : t.sheetHide}
           onClick={() => setCollapsed((c) => !c)}
@@ -751,102 +772,116 @@ export default function Wizard() {
 
   return (
     <div className="relative h-dvh w-full overflow-hidden">
-      <div className="absolute inset-0">
+      <div className="t-map absolute inset-0">
         <div ref={container} className="h-full w-full" />
       </div>
 
-      {/* top: close + steps */}
-      {booted && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:right-auto lg:w-[28rem]">
-          <div className="m-drop-in pointer-events-auto mr-14 flex items-center gap-2 rounded-full bg-ink-2/95 py-1 pr-5 pl-1 shadow-[var(--shadow-float)] backdrop-blur lg:mr-0">
-            <Link
-              href="/"
-              className="ui-press grid size-12 flex-none place-items-center rounded-full text-txt-dim hover:bg-ink-3 hover:text-txt"
-              aria-label={t.close}
-            >
-              <IconX />
+      {/* top: back + the course (start, control, finish) */}
+      <header className="absolute inset-x-0 top-0 z-20 bg-skog pt-[env(safe-area-inset-top)] text-white">
+        <div className="flex h-[4.25rem] items-center gap-1 pr-4 pl-2">
+          {step === "start" ? (
+            <Link href="/" className={barBtn} aria-label={t.close}>
+              <IconX size={24} />
             </Link>
-            {idx >= 0 && (
-              <ol className="flex min-w-0 flex-1 items-center justify-center gap-2 text-sm font-bold whitespace-nowrap" aria-label={t.title}>
-                {STEPS.map((s, i) => (
-                  <li key={s} className="flex items-center gap-2" aria-current={i === idx ? "step" : undefined}>
-                    {i > 0 && <span className="size-1 rounded-full bg-line" aria-hidden />}
-                    <span className={cx(i === idx ? "text-gold-text" : i < idx ? "text-txt" : "text-txt-dim")}>{t.steps[i]}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+          ) : (
+            <button type="button" className={barBtn} aria-label={t.back} onClick={back} disabled={creating}>
+              <IconChevronLeft size={24} />
+            </button>
+          )}
+          <ol className="font-display flex min-w-0 flex-1 items-center justify-center gap-1.5 pr-8 text-lg font-bold whitespace-nowrap lg:flex-none lg:pl-4" aria-label={t.title}>
+            {STEPS.map((s, i) => (
+              <li key={s} className="flex items-center gap-1.5" aria-current={i === idx ? "step" : undefined}>
+                {i > 0 && <span className={cx("h-[3px] w-4 rounded-full sm:w-8", i <= idx ? "bg-gold" : "bg-lys/50")} aria-hidden />}
+                <StepSymbol i={i} on={i <= idx} />
+                <span className={i === idx ? "text-white" : "text-lys"}>{t.steps[i]}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-      )}
+      </header>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:inset-y-0 lg:right-auto lg:flex lg:w-[28rem] lg:flex-col lg:justify-end lg:pt-24">
+      <div className="pointer-events-none absolute inset-x-0 top-[calc(4.25rem+env(safe-area-inset-top))] bottom-0 z-10 flex flex-col justify-end lg:right-auto lg:w-[30rem]">
         {booted && (
           <div
             ref={sheetEl}
             className={cx(
-              "m-sheet-in pointer-events-auto mx-auto w-full max-w-md overflow-y-auto overscroll-contain rounded-[1.75rem] bg-ink-2 shadow-[var(--shadow-float)] transition-[max-height] duration-[var(--dur-3)] ease-[var(--ease-out)] lg:max-w-none",
-              onMap ? "max-h-[55dvh] lg:max-h-full" : "max-h-[82dvh] lg:max-h-full",
+              "pointer-events-auto w-full overflow-y-auto overscroll-contain bg-ink-2 transition-[max-height] duration-[var(--dur-3)] ease-[var(--ease-out)] lg:h-full lg:max-h-full lg:rounded-none lg:border-r-2 lg:border-txt",
+              step === "start" ? "h-full" : step === "ready" ? "h-[calc(100%-10rem)] rounded-t-2xl" : "m-sheet-in max-h-[62%] rounded-t-2xl",
             )}
           >
-            <div key={step} className={cx("p-6", stepCls)} data-testid={step === "start" ? "start-step" : undefined}>
+            <div key={step} className={cx("mx-auto max-w-xl p-5", stepCls)} data-testid={step === "start" ? "start-step" : undefined}>
               {step === "start" && (
                 <>
-                  <h1 className="text-2xl font-black">{no.start.pick}</h1>
-                  <p className="mt-1 text-sm text-txt-dim">{no.start.pickHint}</p>
-                  <div className="m-stagger mt-5 grid gap-3">
-                    {SESSION_CARDS.map(({ id, Icon }, i) => {
-                      const info = no.start.sessions[id];
-                      return (
-                        <button
-                          key={id}
-                          className={card(false, "min-h-28 justify-center")}
-                          onClick={() => {
-                            setPlan(structuredClone(TEMPLATES[id]));
-                            goTo("area");
-                          }}
-                          data-testid={`session-${id}`}
-                          style={{ "--i": i } as React.CSSProperties}
-                        >
-                          <span className="flex w-full items-center gap-3 text-lg font-black">
-                            <Icon className="text-gold-text" />
-                            <span className="min-w-0 flex-1">{info.name}</span>
-                            <span className="inline-flex flex-none items-center gap-1 text-sm font-bold text-gold-text tabular-nums">
-                              <IconClock size={16} />
-                              {t.playlist.total(planSummary(TEMPLATES[id]).minutes)}
-                            </span>
-                          </span>
-                          <span className="mt-1 block pl-9 text-sm text-txt-dim">{info.hint}</span>
-                        </button>
-                      );
-                    })}
+                  <h1 className="text-[2.1rem] leading-tight font-extrabold">{no.start.pick}</h1>
+                  <div className="mt-4 grid gap-4">
                     {(lastArea || lastPlan) && (
                       <button
-                        className={card(false, "min-h-16 justify-center py-3")}
+                        className="ui-press flex min-h-[4.75rem] w-full items-center gap-4 rounded-2xl bg-skog px-4 py-3 text-left text-white hover:bg-skog-2"
                         onClick={() => {
                           if (lastArea) applyArea(lastArea);
                           if (lastPlan) applyPlan(lastPlan);
                           goTo(lastArea && lastPlan ? "ready" : "area");
                         }}
                         data-testid="start-reuse"
-                        style={{ "--i": 3 } as React.CSSProperties}
                       >
-                        <span className="flex items-center gap-3 font-extrabold">
-                          <IconRepeat size={20} className="text-gold-text" />
-                          {no.start.reuse}
+                        <IconRepeat size={24} className="flex-none text-gold" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-xl leading-tight font-extrabold">{no.start.reuse}</span>
+                          <span className="block truncate text-lys">
+                            {no.start.reuseHint(lastArea?.name ?? "", lastPlan ? planSummary(lastPlan.plan).modes : "")}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block w-full truncate pl-8 text-sm text-txt-dim">
-                          {no.start.reuseHint(lastArea?.name ?? "", lastPlan ? planSummary(lastPlan.plan).modes : "")}
-                        </span>
+                        <IconChevronRight size={22} className="flex-none" />
                       </button>
                     )}
+                    {SESSION_CARDS.map(({ id, scene }) => {
+                      const info = no.start.sessions[id];
+                      return (
+                        <button
+                          key={id}
+                          className="ui-press flex min-h-32 w-full items-stretch overflow-hidden rounded-2xl border-2 border-txt bg-ink-2 text-left hover:bg-ink-3"
+                          onClick={() => {
+                            setPlan(structuredClone(TEMPLATES[id]));
+                            goTo("area");
+                          }}
+                          data-testid={`session-${id}`}
+                        >
+                          <MapThumb scene={scene} className="w-[7.5rem] flex-none self-stretch" />
+                          <span className="min-w-0 flex-1 self-center p-3.5">
+                            <span className="block text-2xl leading-tight font-extrabold">{info.name}</span>
+                            <span className="mt-1 block leading-snug text-txt-dim">{info.hint}</span>
+                            <span className="font-display mt-1.5 block font-bold text-gold-text">
+                              {no.start.line(t.ready.roundsN(TEMPLATES[id].rounds.length), t.playlist.total(planSummary(TEMPLATES[id]).minutes))}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
+                  <h2 className="mt-8 text-2xl font-extrabold">{no.start.more}</h2>
+                  <ul className="mt-1 divide-y divide-line">
+                    {MORE_KINDS.map((k) => (
+                      <li key={k}>
+                        <button
+                          className="ui-press flex min-h-[4.25rem] w-full items-center gap-3 py-2 text-left"
+                          onClick={() => {
+                            setPlan(planOf(k));
+                            goTo("area");
+                          }}
+                          data-testid={`session-${k}`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xl leading-tight font-extrabold">{t.playlist.modes[k]}</span>
+                            <span className="block leading-snug text-txt-dim">{t.playlist.modeHint[k]}</span>
+                          </span>
+                          <IconChevronRight size={22} className="flex-none" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                   {showStart && (
-                    <Link
-                      href="/bibliotek"
-                      className="mt-4 inline-flex min-h-12 items-center gap-2 text-sm font-bold text-txt-dim hover:text-txt"
-                    >
-                      <IconBook size={18} />
+                    <Link href="/bibliotek" className="font-display mt-4 inline-flex min-h-12 items-center gap-2 text-lg font-bold text-gold-text underline underline-offset-4">
+                      <IconBook size={20} />
                       {no.start.library}
                     </Link>
                   )}
@@ -855,180 +890,146 @@ export default function Wizard() {
 
               {step === "area" && (
                 <>
-                  {head(drawTarget === "forbidden" ? t.blocked.drawing : t.area.lead)}
-                  {drawTarget === "forbidden" ? (
+                  {drawTarget
+                    ? head(drawTarget === "forbidden" ? t.blocked.drawing : t.area.draw)
+                    : placing
+                      ? head(t.fixedPosts.title, <span className="font-display text-lg font-bold text-txt-dim">{t.fixedPosts.of(fixedPosts.length, POSTS_MAX)}</span>)
+                      : head(t.area.lead)}
+                  {drawTarget ? (
                     <DrawControls
-                      tone="forbidden"
                       count={draft.length}
                       error={draftError}
                       onUndo={() => setDraft((d) => d.slice(0, -1))}
                       onClear={() => setDraft([])}
                       onFinish={finishDraw}
-                      onCancel={cancelDraw}
+                      onCancel={cancelDrawing}
+                    />
+                  ) : isCollapsed ? null : placing ? (
+                    <PostsEditor
+                      posts={fixedPosts}
+                      outside={postsOutside}
+                      canSave={!!teacherKey && !areaBlocked && !!assembly && !assemblyFar && postsOutside === 0}
+                      saveError={postsSaveError}
+                      name={postsAreaName}
+                      onName={setPostsAreaName}
+                      onChange={setFixedPosts}
+                      onSavePrint={savePostsAndPrint}
                     />
                   ) : (
-                    !isCollapsed && (
-                      <div className="m-fade-in">
-                        {!drawTarget && (
-                          <div className="mt-5 flex gap-1 rounded-[var(--radius-ctl)] bg-ink p-1" role="group">
-                            <button className={segment(areaMode === "circle")} aria-pressed={areaMode === "circle"} onClick={() => setAreaMode("circle")}>
-                              <IconCircle size={18} />
-                              {t.area.circle}
-                            </button>
-                            <button
-                              className={segment(areaMode === "draw")}
-                              aria-pressed={areaMode === "draw"}
-                              onClick={() => {
-                                setAreaMode("draw");
-                                if (!drawnArea) startDraw("area");
-                              }}
-                            >
-                              <IconPencil size={18} />
-                              {t.area.draw}
-                            </button>
-                          </div>
-                        )}
-
-                        {areaMode === "circle" && (
-                          <>
-                            {gpsState === "locating" && !circleCentre && <p className="mt-4 text-sm text-txt-dim">{t.area.locating}</p>}
-                            {gpsState === "error" && <Note tone="warn">{t.area.noGps}</Note>}
-                            <label className="mt-5 block">
-                              <span className="flex items-baseline justify-between text-sm font-bold">
-                                <span>{t.area.radius(radius)}</span>
-                                <span className="font-semibold text-txt-dim">{no.map.area(areaM2)}</span>
-                              </span>
-                              <input
-                                type="range"
-                                min={50}
-                                max={400}
-                                step={10}
-                                value={radius}
-                                onChange={(e) => {
-                                  areaTouched.current = true;
-                                  setRadius(Number(e.target.value));
-                                }}
-                                className="mt-1 h-12 w-full cursor-pointer accent-gold"
-                              />
-                            </label>
-                          </>
-                        )}
-
-                        {areaMode === "draw" && drawTarget === "area" && (
-                          <DrawControls
-                            tone="area"
-                            count={draft.length}
-                            error={draftError}
-                            onUndo={() => setDraft((d) => d.slice(0, -1))}
-                            onClear={() => setDraft([])}
-                            onFinish={finishDraw}
-                            onCancel={
-                              drawnArea
-                                ? cancelDraw
-                                : () => {
-                                    // No polygon yet: «Avbryt» goes back to the circle instead of trapping the teacher in draw mode.
-                                    cancelDraw();
-                                    setAreaMode("circle");
-                                  }
-                            }
-                          />
-                        )}
-                        {areaMode === "draw" && drawnArea && !drawTarget && (
-                          <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-ink py-1 pr-1 pl-4">
-                            <span className="text-sm font-semibold text-txt-dim">{no.map.area(areaM2)}</span>
-                            <Button variant="ghost" className="gap-2 text-sm" onClick={() => startDraw("area")}>
-                              <IconPencil size={18} />
-                              {t.area.redraw}
-                            </Button>
-                          </div>
-                        )}
-
-                        {!drawTarget && (
-                          <>
-                            <p className="mt-4 flex items-start gap-2 text-sm leading-snug text-txt-dim">
-                              <IconFlag size={18} className="mt-px flex-none text-ok-text" />
-                              <span>
-                                {areaMode === "circle" ? `${t.area.circleHint} ` : ""}
-                                {t.area.assemblyHint}
-                              </span>
-                            </p>
-
-                            <div className="mt-5 flex flex-wrap items-center gap-2">
-                              <Button variant="secondary" size="sm" className="min-h-12 gap-2" onClick={findMe}>
-                                <IconLocate size={18} />
-                                {t.area.findMe}
-                              </Button>
-                              {forbidden.map((r, i) => (
-                                <span
-                                  key={i}
-                                  className="m-rise-in inline-flex min-h-12 items-center gap-2 rounded-full bg-danger/10 pr-1 pl-3.5 text-sm font-bold text-danger-text"
-                                  title={no.map.area(ringArea(r))}
-                                >
-                                  <IconBan size={16} />
-                                  {t.blocked.zone(i + 1)}
-                                  <button
-                                    type="button"
-                                    className="ui-press grid size-10 place-items-center rounded-full hover:bg-danger/15"
-                                    aria-label={t.blocked.remove(i + 1)}
-                                    onClick={() => setForbidden((f) => f.filter((_, j) => j !== i))}
-                                  >
-                                    <IconX size={16} />
-                                  </button>
-                                </span>
-                              ))}
-                              <Button variant="ghost" size="sm" className="min-h-12 gap-2" onClick={() => startDraw("forbidden")} data-testid="add-blocked">
-                                <IconBan size={18} />
-                                {t.blocked.add}
-                              </Button>
-                            </div>
-                          </>
-                        )}
-
-                        {!drawTarget && areaRing && (
-                          <Disclosure
-                            title={t.playlist.advanced}
-                            open={openAdvanced || postsOutside > 0}
-                            onToggle={() => {
-                              if (openAdvanced) setPlacing(false);
-                              setOpenAdvanced((o) => !o);
-                            }}
-                            testId="advanced"
-                            badge={
-                              postsOutside > 0 ? (
-                                <Chip tone="warn">{t.playlist.fix}</Chip>
-                              ) : fixedPosts.length > 0 ? (
-                                <Chip tone="gold">{t.fixedPosts.count(fixedPosts.length)}</Chip>
-                              ) : null
-                            }
-                          >
-                            <PostsEditor
-                              posts={fixedPosts}
-                              placing={placing}
-                              outside={postsOutside}
-                              canSave={!!teacherKey && !areaBlocked && !!assembly && !assemblyFar && postsOutside === 0}
-                              saveError={postsSaveError}
-                              name={postsAreaName}
-                              onName={setPostsAreaName}
-                              onPlacing={setPlacing}
-                              onChange={setFixedPosts}
-                              onSavePrint={savePostsAndPrint}
-                            />
-                          </Disclosure>
-                        )}
-                        {areaWarning && !drawTarget && <Note tone="warn">{areaWarning}</Note>}
-                        {assemblyFar && !drawTarget && <Note tone="danger">{t.assembly.far}</Note>}
-                        {assemblyForbidden && !drawTarget && <Note tone="danger">{t.assembly.inBlocked}</Note>}
+                    <div className="m-fade-in">
+                      <div className="mt-2 grid grid-cols-4 gap-2" role="group">
+                        <button className={tile(areaMode === "circle")} aria-pressed={areaMode === "circle"} onClick={() => setAreaMode("circle")}>
+                          <IconCircle size={22} />
+                          {t.area.circle}
+                        </button>
+                        <button
+                          className={tile(areaMode === "draw")}
+                          aria-pressed={areaMode === "draw"}
+                          onClick={() => {
+                            setAreaMode("draw");
+                            if (!drawnArea) startDraw("area");
+                          }}
+                        >
+                          <IconShape size={22} />
+                          {t.area.draw}
+                        </button>
+                        <button className={tile(false)} aria-label={t.blocked.add} onClick={() => startDraw("forbidden")} data-testid="add-blocked">
+                          <IconBan size={22} />
+                          {t.blocked.tile}
+                        </button>
+                        <button className={tile(false)} aria-label={t.fixedPosts.add} disabled={!areaRing} onClick={() => setPlacing(true)} data-testid="add-posts">
+                          <IconFlag size={22} />
+                          {t.fixedPosts.tile}
+                          {fixedPosts.length > 0 && (
+                            <span className={cx("absolute top-1 right-1 grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-sm", postsOutside > 0 ? "bg-danger text-white" : "bg-gold text-on-accent")}>
+                              {fixedPosts.length}
+                            </span>
+                          )}
+                        </button>
                       </div>
-                    )
+
+                      {areaMode === "circle" && (
+                        <>
+                          {gpsState === "locating" && !circleCentre && <p className="mt-4 text-txt-dim">{t.area.locating}</p>}
+                          {gpsState === "error" && <Note tone="warn">{t.area.noGps}</Note>}
+                          <label className="mt-4 block">
+                            <span className="font-display flex items-baseline justify-between text-lg font-bold">
+                              <span>{t.area.radius(radius)}</span>
+                              <span className="text-txt-dim">{no.map.area(areaM2)}</span>
+                            </span>
+                            <input
+                              type="range"
+                              min={50}
+                              max={400}
+                              step={10}
+                              value={radius}
+                              onChange={(e) => {
+                                areaTouched.current = true;
+                                setRadius(Number(e.target.value));
+                              }}
+                              className="h-12 w-full cursor-pointer accent-gold"
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {areaMode === "draw" && drawnArea && (
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <span className="font-display text-lg font-bold">{no.map.area(areaM2)}</span>
+                          <Button variant="ghost" onClick={() => startDraw("area")}>
+                            <IconPencil size={20} />
+                            {t.area.redraw}
+                          </Button>
+                        </div>
+                      )}
+
+                      <p className="leading-snug text-txt-dim">
+                        {areaMode === "circle" ? `${t.area.circleHint} ` : ""}
+                        {t.area.assemblyHint}{" "}
+                        <button type="button" className="min-h-10 font-semibold text-gold-text underline underline-offset-4" onClick={findMe}>
+                          {t.area.findMe}
+                        </button>
+                      </p>
+
+                      {forbidden.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {forbidden.map((r, i) => (
+                            <span
+                              key={i}
+                              className="font-display inline-flex min-h-12 items-center gap-2 rounded-[var(--radius-ctl)] border-2 border-danger pl-3 text-lg font-bold text-danger-text"
+                              title={no.map.area(ringArea(r))}
+                            >
+                              <IconBan size={18} />
+                              {t.blocked.zone(i + 1)}
+                              <button
+                                type="button"
+                                className="ui-press grid size-11 place-items-center rounded-full hover:bg-danger/15"
+                                aria-label={t.blocked.remove(i + 1)}
+                                onClick={() => setForbidden((f) => f.filter((_, j) => j !== i))}
+                              >
+                                <IconX size={18} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {areaWarning && <Note tone="warn">{areaWarning}</Note>}
+                      {assemblyFar && <Note tone="danger">{t.assembly.far}</Note>}
+                      {assemblyForbidden && <Note tone="danger">{t.assembly.inBlocked}</Note>}
+                      {postsOutside > 0 && <Note tone="danger">{t.fixedPosts.outsideNote}</Note>}
+                    </div>
                   )}
                   {!drawTarget && (
                     <SheetFooter plain={isCollapsed}>
-                      <Button variant="ghost" onClick={() => goTo("start")}>
-                        {t.back}
-                      </Button>
-                      <Button size="lg" className="min-w-32" disabled={areaNextBlocked} onClick={() => goTo("ready")}>
-                        {t.next}
-                      </Button>
+                      {placing ? (
+                        <Button size="lg" className="w-full" onClick={() => setPlacing(false)} data-testid="posts-done">
+                          {t.fixedPosts.done}
+                        </Button>
+                      ) : (
+                        <Button size="lg" className="w-full" disabled={areaNextBlocked} onClick={() => goTo("ready")} data-testid="area-next">
+                          {t.next}
+                        </Button>
+                      )}
                     </SheetFooter>
                   )}
                 </>
@@ -1036,21 +1037,41 @@ export default function Wizard() {
 
               {step === "ready" && (
                 <>
-                  <h2 className="text-xl font-black">{t.ready.lead}</h2>
+                  <h1 className="text-[2.1rem] leading-tight font-extrabold">{t.ready.heading(planName, minutes)}</h1>
+                  <p className="text-txt-dim">
+                    {no.map.area(areaM2)}
+                    {forbidden.length > 0 && `, ${t.ready.blockedN(forbidden.length)}`}
+                    {fixedPosts.length > 0 && `, ${t.fixedPosts.count(fixedPosts.length)}`}
+                  </p>
 
-                  <dl className="mt-5 grid grid-cols-3 gap-2 text-center" data-testid="ready-summary">
-                    {[
-                      [t.ready.area, no.map.area(areaM2)],
-                      [t.ready.rounds, t.ready.roundsN(plan.rounds.length)],
-                      [t.ready.time, t.playlist.total(Math.round(planTotalS(plan) / 60))],
-                    ].map(([k, v]) => (
-                      <div key={k} className="rounded-2xl bg-ink px-2 py-3">
-                        <dt className="text-xs font-bold text-txt-dim">{k}</dt>
-                        <dd className="mt-0.5 truncate text-sm font-black">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {forbidden.length > 0 && <p className="mt-2 text-center text-xs font-bold text-txt-dim">{t.ready.blockedN(forbidden.length)}</p>}
+                  {/* The course as a control description: start, controls, finish. */}
+                  <table className="font-display mt-4 w-full overflow-hidden rounded-xl text-lg font-bold outline-2 outline-txt" data-testid="ready-summary">
+                    <caption className="sr-only">{t.ready.course}</caption>
+                    <tbody className="divide-y divide-txt">
+                      {plan.rounds.map((r, i) => (
+                        <tr key={i} className="divide-x divide-txt">
+                          <td className="h-12 w-12 text-center">
+                            <span className="grid place-items-center">{i === 0 ? <StepSymbol i={0} dark /> : <Skjerm size={22} />}</span>
+                          </td>
+                          <td className="w-11 text-center">{i + 1}</td>
+                          <td className="px-3 py-2 leading-tight">
+                            {[r.practice ? t.playlist.practiceName : t.playlist.modes[kindOf(r)], r.team ? t.playlist.team : null, r.zone ? t.playlist.zone : null].filter(Boolean).join(", ")}
+                          </td>
+                          <td className="w-20 text-center whitespace-nowrap tabular-nums">{t.playlist.minutes(Math.round(r.duration_s / 60))}</td>
+                        </tr>
+                      ))}
+                      <tr className="divide-x divide-txt">
+                        <td className="h-12 w-12">
+                          <span className="grid place-items-center">
+                            <StepSymbol i={2} dark />
+                          </span>
+                        </td>
+                        <td />
+                        <td className="px-3 py-2">{t.assembly.label}</td>
+                        <td />
+                      </tr>
+                    </tbody>
+                  </table>
 
                   <RoundsStep
                     plan={plan}
@@ -1065,33 +1086,28 @@ export default function Wizard() {
                     onSave={savePack}
                   />
 
-                  <div className="mt-6 space-y-2" role="group" aria-label={t.ready.lead}>
+                  <h2 id="checks" className="mt-8 text-2xl font-extrabold">
+                    {t.ready.lead}
+                  </h2>
+                  <div className="mt-1" role="group" aria-labelledby="checks">
                     {t.ready.checks.map((label, i) => (
-                      <label
-                        key={label}
-                        className={cx(
-                          "t-check flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-2",
-                          checks[i] ? "border-ok/50 bg-ok/10" : "border-line bg-ink-2 hover:bg-ink",
-                        )}
-                      >
+                      <label key={label} className="flex min-h-14 cursor-pointer items-center gap-3.5 text-lg">
                         <input
                           type="checkbox"
                           checked={checks[i]}
                           onChange={(e) => setChecks((c) => c.map((v, j) => (j === i ? e.target.checked : v)))}
-                          className="size-6 flex-none accent-[var(--color-ok-text)]"
+                          className="size-7 flex-none accent-skog"
                         />
-                        <span className="font-semibold">{label}</span>
+                        <span>{label}</span>
                       </label>
                     ))}
                   </div>
-
-                  <p className="mt-4 flex items-start gap-2.5 text-sm leading-relaxed font-semibold text-warn-text" role="note">
-                    <IconAlert size={18} className="mt-0.5 flex-none" />
-                    <span>{t.ready.traffic}</span>
-                  </p>
+                  <div role="note">
+                    <Note tone="warn">{t.ready.traffic}</Note>
+                  </div>
 
                   <label className="mt-6 block">
-                    <span className="text-sm font-bold">{t.ready.phone}</span>
+                    <span className="font-display text-lg font-bold">{t.ready.phone}</span>
                     <input
                       type="tel"
                       inputMode="tel"
@@ -1099,26 +1115,15 @@ export default function Wizard() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="912 34 567"
-                      className={cx(field, "mt-2 text-lg")}
+                      className={cx(field, "mt-1.5")}
                     />
-                    <span className="mt-2 block text-xs leading-relaxed text-txt-dim">{t.ready.phoneHint}</span>
+                    <span className="mt-2 block leading-snug text-txt-dim">{t.ready.phoneHint}</span>
                   </label>
 
-                  {!allChecked && <p className="mt-5 text-sm text-txt-dim">{t.ready.checkAll}</p>}
-                  {!planOk && (
-                    <div className="mt-3">
-                      <Note tone="danger">{t.ready.planInvalid}</Note>
-                    </div>
-                  )}
-                  {createError && (
-                    <Note tone="danger" alert>
-                      {createError}
-                    </Note>
-                  )}
                   <div className="mt-5" data-testid="demo-box">
                     <button
                       type="button"
-                      className="ui-press inline-flex min-h-12 items-center gap-2 text-sm font-bold text-txt-dim underline underline-offset-4 hover:text-txt"
+                      className="font-display inline-flex min-h-12 items-center text-lg font-bold text-gold-text underline underline-offset-4"
                       aria-expanded={openDemo}
                       onClick={() => setOpenDemo((o) => !o)}
                       data-testid="demo-link"
@@ -1126,10 +1131,10 @@ export default function Wizard() {
                       {t.ready.tryDemo}
                     </button>
                     {openDemo && (
-                      <div className="m-fade-in mt-1 rounded-2xl border border-dashed border-line p-4">
-                        <p className="text-xs leading-relaxed text-txt-dim">{no.demo.tryHint}</p>
+                      <div className="m-fade-in mt-1 rounded-2xl bg-ink-3 p-4">
+                        <p className="leading-snug">{no.demo.tryHint}</p>
                         <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <label className="flex items-center gap-2 text-sm font-bold">
+                          <label className="font-display flex items-center gap-2 text-lg font-bold">
                             {no.demo.count}
                             <input
                               type="number"
@@ -1145,17 +1150,23 @@ export default function Wizard() {
                             {creating ? no.demo.starting : no.demo.try}
                           </Button>
                         </div>
-                        <p className="mt-2 text-xs text-txt-dim">{no.demo.note}</p>
+                        <p className="mt-2 text-txt-dim">{no.demo.note}</p>
                       </div>
                     )}
                   </div>
                   <SheetFooter>
-                    <Button variant="ghost" onClick={() => goTo("area")} disabled={creating}>
-                      {t.back}
-                    </Button>
-                    <Button size="lg" className="min-w-0 flex-1 sm:flex-none" disabled={!allChecked || creating || !planOk} onClick={() => void create()} data-testid="create">
-                      {creating ? t.ready.creating : t.ready.create}
-                    </Button>
+                    <div className="w-full">
+                      {!planOk && <Note tone="danger">{t.ready.planInvalid}</Note>}
+                      {createError && (
+                        <Note tone="danger" alert>
+                          {createError}
+                        </Note>
+                      )}
+                      {!allChecked && <p className="mb-2 text-center text-txt-dim">{t.ready.checkAll}</p>}
+                      <Button size="lg" className="mt-1 w-full" disabled={!allChecked || creating || !planOk} onClick={() => void create()} data-testid="create">
+                        {creating ? t.ready.creating : t.ready.create}
+                      </Button>
+                    </div>
                   </SheetFooter>
                 </>
               )}
@@ -1167,40 +1178,42 @@ export default function Wizard() {
   );
 }
 
-function DrawControls(props: {
-  tone: "area" | "forbidden";
-  count: number;
-  error: string | null;
-  onUndo: () => void;
-  onClear: () => void;
-  onFinish: () => void;
-  onCancel: () => void;
-}) {
-  const btn = "flex-1 gap-2 px-3 text-sm";
+/** Course symbols: triangle = start, circle = control, double circle = finish. */
+function StepSymbol({ i, on, dark }: { i: number; on?: boolean; dark?: boolean }) {
   return (
-    <div className="m-fade-in mt-4">
-      <p className="flex items-center gap-2 text-sm leading-relaxed text-txt-dim">
-        <span className={cx("size-2.5 flex-none rounded-full", props.tone === "area" ? "bg-gold" : "bg-danger")} aria-hidden />
-        <span className="flex-1">{t.area.drawHint}</span>
-        <Chip tone={props.count >= 3 ? "ok" : "neutral"}>{t.area.corners(props.count)}</Chip>
-      </p>
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" strokeWidth={2.6} className={cx("flex-none", dark ? "stroke-txt" : on ? "stroke-gold" : "stroke-lys")} aria-hidden>
+      {i === 0 ? <path d="M12 3.5l9.5 17h-19z" strokeLinejoin="round" /> : <circle cx="12" cy="12" r="9.5" />}
+      {i === 2 && <circle cx="12" cy="12" r="5" />}
+    </svg>
+  );
+}
+
+function DrawControls(props: { count: number; error: string | null; onUndo: () => void; onClear: () => void; onFinish: () => void; onCancel: () => void }) {
+  return (
+    <div className="m-fade-in">
+      <div className="flex items-center justify-between gap-3">
+        <p className="leading-snug text-txt-dim">{t.area.drawHint}</p>
+        <Chip tone={props.count >= 3 ? "ok" : "neutral"} className="flex-none">
+          {t.area.corners(props.count)}
+        </Chip>
+      </div>
       {props.error && <Note tone="danger">{props.error}</Note>}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button variant="secondary" className={btn} disabled={props.count === 0} onClick={props.onUndo}>
-          <IconUndo size={18} />
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <Button variant="soft" className="px-2" disabled={props.count === 0} onClick={props.onUndo}>
+          <IconUndo size={20} />
           {t.area.undo}
         </Button>
-        <Button variant="secondary" className={btn} disabled={props.count === 0} onClick={props.onClear}>
+        <Button variant="soft" className="px-2" disabled={props.count === 0} onClick={props.onClear}>
           {t.area.clear}
         </Button>
-        <Button variant="ghost" className={btn} onClick={props.onCancel}>
+        <Button variant="soft" className="px-2" onClick={props.onCancel}>
           {no.common.cancel}
         </Button>
-        <Button className={cx(btn, "min-w-24")} disabled={props.count < 3} onClick={props.onFinish}>
-          <IconCheck size={18} />
-          {t.area.finish}
-        </Button>
       </div>
+      <Button size="lg" className="mt-3 w-full" disabled={props.count < 3} onClick={props.onFinish}>
+        <IconCheck size={22} />
+        {t.area.finish}
+      </Button>
     </div>
   );
 }

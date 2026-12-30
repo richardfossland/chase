@@ -215,7 +215,7 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
                 {busy ? t.joining : t.join}
                 {!busy && <IconArrowRight size={22} />}
               </Button>
-              <Button variant="ghost" size="sm" className="mx-auto mt-4 flex min-h-12 text-txt-dim" onClick={() => switchMode("resume")}>
+              <Button variant="ghost" className="mt-3 w-full underline underline-offset-4" onClick={() => switchMode("resume")}>
                 {t.haveCode}
               </Button>
             </>
@@ -224,7 +224,7 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
               <Button type="submit" size="xl" className="mt-7 w-full" disabled={!pinOk || code.replace(/[^A-Za-z0-9]/g, "").length !== 6 || busy}>
                 {t.resume}
               </Button>
-              <Button variant="ghost" size="sm" className="mx-auto mt-4 flex min-h-12 text-txt-dim" onClick={() => switchMode("join")}>
+              <Button variant="ghost" className="mt-3 w-full underline underline-offset-4" onClick={() => switchMode("join")}>
                 {t.backToJoin}
               </Button>
             </>
