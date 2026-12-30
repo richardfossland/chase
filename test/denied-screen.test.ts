@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { DeniedScreen } from "@/app/play/[id]/Sos";
 import { no } from "@/lib/locale/no";
 
-const html = (sos: "sent" | "acked" | null, phone: string | null = "+4790000000") =>
-  renderToStaticMarkup(createElement(DeniedScreen, { onRetry() {}, onSos() {}, onSosOk() {}, sos, phone }));
+const html = (sos: "sent" | "acked" | null, phone: string | null = "+4790000000", message: { id: number; label: string; text: string } | null = null) =>
+  renderToStaticMarkup(createElement(DeniedScreen, { onRetry() {}, onSos() {}, onSosOk() {}, sos, phone, message }));
 
 describe("location switched off during a session (rule 4)", () => {
   it("keeps SOS and the teacher's number next to the help", () => {
@@ -18,6 +18,12 @@ describe("location switched off during a session (rule 4)", () => {
   });
   it("has SOS without a teacher number", () => {
     expect(html(null, null)).toContain('data-testid="sos"');
+  });
+  it("shows a message from the teacher without hiding SOS", () => {
+    const h = html(null, null, { id: 1, label: no.play.message, text: "Kom til meg" });
+    expect(h).toContain("Kom til meg");
+    expect(h).toContain(no.play.message);
+    expect(h).toContain('data-testid="sos"');
   });
   it("shows that the alarm is sent, then the teacher's receipt", () => {
     expect(html("sent")).toContain(no.play.sosSent);
