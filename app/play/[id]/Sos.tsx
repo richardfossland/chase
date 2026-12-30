@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { LocationHelp } from "@/lib/client/LocationHelp";
-import { cx } from "@/lib/client/ui";
+import { Toast, cx } from "@/lib/client/ui";
 import { IconAlert, IconCheck, IconPhone } from "@/lib/client/ui/icons";
 import { no } from "@/lib/locale/no";
 
@@ -77,12 +77,14 @@ export function SosOverlay({ acked, phone, onOk }: { acked: boolean; phone?: str
   );
 }
 
-/** Location switched off after joining (ADR-044): help to turn it on, with SOS and the teacher's number always in view. */
-export function DeniedScreen({ onRetry, onSos, sos, phone, onSosOk }: {
+/** Location switched off after joining (ADR-044): help to turn it on, with SOS and the teacher's number always in view, and the teacher's messages on top. */
+export function DeniedScreen({ onRetry, onSos, sos, phone, message, onSosOk }: {
   onRetry: () => void;
   onSos: () => void;
   sos: "sent" | "acked" | null;
   phone?: string | null;
+  /** A message from the teacher (never game news: the pupil is not playing). */
+  message: { id: number; label: string; text: string } | null;
   onSosOk: () => void;
 }) {
   return (
@@ -99,6 +101,7 @@ export function DeniedScreen({ onRetry, onSos, sos, phone, onSosOk }: {
           </a>
         )}
       </footer>
+      <Toast toast={message} />
       {sos && <SosOverlay acked={sos === "acked"} phone={phone} onOk={onSosOk} />}
     </div>
   );

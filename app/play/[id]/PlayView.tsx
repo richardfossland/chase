@@ -137,7 +137,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [ended, setEnded] = useState(false);
   const [kicked, setKicked] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [toast, setToast] = useState<{ id: number; text: string; label?: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; label?: string; teacher?: boolean } | null>(null);
   const [sosLocal, setSosLocal] = useState(false);
   const [sosDismissed, setSosDismissed] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ id: number; text: string; sub?: string; tone: FlashTone; stamp?: number } | null>(null);
@@ -443,7 +443,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     for (const m of view.messages) {
       if (seenMsg.current.has(m.id)) continue;
       seenMsg.current.add(m.id);
-      setToast({ id: m.id, text: m.text });
+      setToast({ id: m.id, text: m.text, teacher: true });
       playDing();
       vibrate(200);
     }
@@ -702,6 +702,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         onSos={sendSos}
         sos={sosAcked ? "acked" : sosOpen ? "sent" : null}
         phone={boot.teacherPhone}
+        message={msgToast?.teacher ? msgToast : null}
         onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
       />
     );
