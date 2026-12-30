@@ -58,6 +58,7 @@ export const site = {
     useAnyway: "Bruk likevel",
     join: "Bli med",
     joining: "Blir med …",
+    needLocation: "Mobilen spør om posisjon. Du må trykke «Tillat» for å være med.",
     haveCode: "Har du en kode fra før?",
     codeLabel: "Din kode",
     resume: "Fortsett",

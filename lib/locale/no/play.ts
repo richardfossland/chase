@@ -10,6 +10,11 @@ export const play = {
     rules: ["Se opp, ikke ned i mobilen.", "Hold deg innenfor den oransje grensa.", "Aldri inn i sperret område (rødt)."],
     denied: {
       title: "Slå på posisjon",
+      body: "Du må dele posisjon for å være med å spille. Vil du ikke, si fra til læreren.",
+      unsupported: "Denne nettleseren kan ikke dele posisjon. Åpne lenken i Safari eller Chrome.",
+      still: "Posisjon er fortsatt av. Last siden på nytt hvis du nettopp slo den på.",
+      asking: "Venter på svar …",
+      back: "Tilbake",
       ios: ["Åpne Innstillinger, så Personvern og sikkerhet.", "Velg Stedstjenester, så Safari-nettsteder.", "Velg «Når appen er i bruk» og kom tilbake hit."],
       android: ["Trykk på ikonet ved adressefeltet.", "Velg Tillatelser, så Posisjon, og trykk Tillat.", "Kom tilbake hit og trykk «Prøv igjen»."],
       retry: "Prøv igjen",
