@@ -486,7 +486,12 @@ begin
   perform chase._advance(s);
   assert not exists (select 1 from chase.posts where session_id = s and kind = 'flash'), 'fixed_posts: no lightning post';
   update chase.sessions set settings = settings - 'fixed_posts' where id = s;
-  perform chase._advance(s);
+  -- The spot is random: a miss (25 tries in a small area with 3 posts) is retried after 10 s by design.
+  for i in 1 .. 20 loop
+    update chase.rounds set state = jsonb_set(state, '{flash_at}', to_jsonb(now() - interval '1 second')) where session_id = s and idx = 0;
+    perform chase._advance(s);
+    exit when exists (select 1 from chase.posts where session_id = s and kind = 'flash');
+  end loop;
   assert exists (select 1 from chase.posts where session_id = s and kind = 'flash'), 'without fixed_posts the lightning post comes';
 
   -- Practice Postjakt: no lightning post, no flash_at.
