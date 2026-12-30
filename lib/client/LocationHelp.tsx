@@ -3,13 +3,13 @@
 import type { CSSProperties } from "react";
 
 import { no } from "@/lib/locale/no";
-import { Button } from "@/lib/client/ui";
+import { Button, cx } from "@/lib/client/ui";
 import { IconLocate } from "@/lib/client/ui/icons";
 
 const t = no.play.denied;
 
 /** ADR-044: no location, no game. Shown when joining (with `onBack`) and in the game if it is switched off later. */
-export function LocationHelp({ onRetry, onBack, busy, again, unsupported }: {
+export function LocationHelp({ onRetry, onBack, busy, again, unsupported, embedded }: {
   onRetry: () => void;
   onBack?: () => void;
   busy?: boolean;
@@ -17,6 +17,8 @@ export function LocationHelp({ onRetry, onBack, busy, again, unsupported }: {
   again?: boolean;
   /** The browser has no location at all: the steps would not help. */
   unsupported?: boolean;
+  /** Inside a scroller that is not the whole screen. */
+  embedded?: boolean;
 }) {
   const steps = (title: string, list: readonly string[], i: number) => (
     <div className="rounded-[var(--radius-card)] bg-ink-2 p-5 shadow-[var(--shadow-card)]" style={{ "--i": i } as CSSProperties}>
@@ -32,7 +34,10 @@ export function LocationHelp({ onRetry, onBack, busy, again, unsupported }: {
     </div>
   );
   return (
-    <main data-testid="location-required" className="theme-dark mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <main
+      data-testid="location-required"
+      className={cx(embedded ? "min-h-full" : "min-h-dvh", "theme-dark mx-auto flex max-w-md flex-col px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]")}
+    >
       <div className="m-stagger flex flex-1 flex-col justify-center gap-4">
         <div style={{ "--i": 0 } as CSSProperties}>
           <div className="flex items-center gap-3">
