@@ -11,12 +11,12 @@ import { ApiError, api, type LiveView, type PlayerBootstrap, type PostView, type
 import { cue } from "@/lib/client/feedback";
 import { QRCode } from "@/lib/client/QRCode";
 import { QrScanner } from "@/lib/client/QrScanner";
-import { LocationHelp } from "@/lib/client/LocationHelp";
 import { identity, type StoredPlayer } from "@/lib/client/identity";
 import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState, type SimControls } from "@/lib/client/gps";
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
+import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
 import { bearing, haversine, wayOut } from "@/lib/geo";
@@ -75,7 +75,6 @@ function roundTitle(r: { mode: string; variant?: string | null; zone?: unknown; 
   return r.zoned || r.zone === true ? teamed + t.zoneTag : teamed;
 }
 const SIM_ALLOWED = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_SIM_ENABLED === "1";
-const SOS_HOLD_MS = 1500;
 
 type Fatal = "lost" | "kicked" | "ended" | null;
 
@@ -693,14 +692,23 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       />
     );
   }
+  const sosOpen = sosLocal || (view?.sos && !view.sos.acked);
+  const sosAcked = !!view?.sos?.acked && view.sos.id !== sosDismissed;
+  // Location switched off after joining: the help covers the game, never the SOS (rule 4).
   if (gps.error === "denied" && deniedCovers(status, view !== null)) {
-    return <LocationHelp onRetry={() => gps.start()} />;
+    return (
+      <DeniedScreen
+        onRetry={() => gps.start()}
+        onSos={sendSos}
+        sos={sosAcked ? "acked" : sosOpen ? "sent" : null}
+        phone={boot.teacherPhone}
+        onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
+      />
+    );
   }
 
   const fixAge = gps.fix ? now - gps.fix.at : Infinity;
   const gpsLost = fixAge > SAFETY.signal_uncertain_s * 1000;
-  const sosOpen = sosLocal || (view?.sos && !view.sos.acked);
-  const sosAcked = !!view?.sos?.acked && view.sos.id !== sosDismissed;
 
   const round = view?.round ?? null;
   const mode = round?.mode ?? "free";
@@ -1241,28 +1249,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </button>
       )}
 
-      {(sosOpen || sosAcked) && (
-        <div
-          className={`absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 p-6 text-center ${sosAcked ? "bg-ok text-white" : "bg-danger text-white"}`}
-          role="alertdialog"
-          data-testid="sos-overlay"
-        >
-          {sosAcked ? <IconCheck size={88} strokeWidth={3} /> : <IconAlert size={88} strokeWidth={2.5} />}
-          <p className="text-6xl font-black leading-none">{sosAcked ? t.sosAcked : t.sosSent}</p>
-          {!sosAcked && <p className="text-xl font-bold">{t.sosWaiting}</p>}
-          {boot.teacherPhone && (
-            <a href={`tel:${boot.teacherPhone}`} className="font-display mt-6 flex min-h-[4.75rem] w-full max-w-sm items-center justify-center gap-3 rounded-xl bg-white px-8 text-3xl font-black text-on-accent">
-              <IconPhone size={28} />
-              {t.callTeacher}
-            </a>
-          )}
-          {sosAcked && view?.sos && (
-            <button className="mt-2 min-h-14 rounded-xl border-2 border-white px-10 py-3 text-xl font-black" onClick={() => setSosDismissed(view.sos!.id)}>
-              {t.sosOk}
-            </button>
-          )}
-        </div>
-      )}
+      {(sosOpen || sosAcked) && <SosOverlay acked={sosAcked} phone={boot.teacherPhone} onOk={() => view?.sos && setSosDismissed(view.sos.id)} />}
     </div>
   );
 }
@@ -1579,47 +1566,6 @@ function PlayerMap({
 const NO_LIVE: { lat: number; lng: number }[] = [];
 const NO_REVEALED: { pos: { lat: number; lng: number }; label: string }[] = [];
 const NO_PLINGS: { pos: { lat: number; lng: number }; r_m: number }[] = [];
-
-function SosButton({ onFire, disabled }: { onFire: () => void; disabled: boolean }) {
-  const [holding, setHolding] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancel = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setHolding(false);
-  };
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={t.sosHold}
-      className="relative h-16 w-24 flex-none overflow-hidden rounded-xl bg-danger text-white select-none disabled:opacity-60"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        setHolding(true);
-        timer.current = setTimeout(() => {
-          setHolding(false);
-          onFire();
-        }, SOS_HOLD_MS);
-      }}
-      onPointerUp={cancel}
-      onPointerLeave={cancel}
-      onPointerCancel={cancel}
-      onContextMenu={(e) => e.preventDefault()}
-      data-testid="sos"
-    >
-      <span
-        className="absolute inset-y-0 left-0 bg-white/35"
-        style={{ width: holding ? "100%" : "0%", transition: holding ? `width ${SOS_HOLD_MS}ms linear` : "none" }}
-        aria-hidden
-      />
-      <span className="relative flex flex-col items-center justify-center">
-        <span className="font-display text-[1.75rem] font-black leading-none">SOS</span>
-        <span className="mt-0.5 text-sm font-semibold leading-none">{holding ? t.sosHolding : t.sosShort}</span>
-      </span>
-    </button>
-  );
-}
 
 const RULE_ICONS: Icon[] = [IconEye, IconShape, IconBan];
 
