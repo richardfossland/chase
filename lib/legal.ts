@@ -125,7 +125,7 @@ export const LEGAL: LegalDoc[] = [
         h: "4. Elevenes rettigheter",
         p: [
           "Informasjon: elevene og foresatte bør få vite hva Chase lagrer (punktlista over). Innsyn og sletting er i praksis ivaretatt av at alt slettes automatisk innen 24 timer.",
-          "Elever som ikke vil eller kan bruke mobil, kan delta uten (for eksempel som dommer eller sammen med en annen) – avklar dette lokalt.",
+          "Mobilen må dele posisjon for at eleven skal kunne spille. Elever som ikke vil dele posisjon, eller ikke kan bruke mobil, må få et likeverdig opplegg uten appen (for eksempel som hjelper for læreren eller sammen med en annen) – avklar dette lokalt.",
         ],
       },
       {

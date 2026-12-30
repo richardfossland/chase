@@ -11,6 +11,7 @@ import { ApiError, api, type LiveView, type PlayerBootstrap, type PostView, type
 import { cue } from "@/lib/client/feedback";
 import { QRCode } from "@/lib/client/QRCode";
 import { QrScanner } from "@/lib/client/QrScanner";
+import { LocationHelp } from "@/lib/client/LocationHelp";
 import { identity, type StoredPlayer } from "@/lib/client/identity";
 import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState, type SimControls } from "@/lib/client/gps";
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
@@ -693,7 +694,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     );
   }
   if (gps.error === "denied" && deniedCovers(status, view !== null)) {
-    return <DeniedHelp onRetry={() => gps.start()} />;
+    return <LocationHelp onRetry={() => gps.start()} />;
   }
 
   const fixAge = gps.fix ? now - gps.fix.at : Infinity;
@@ -1661,37 +1662,6 @@ function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => vo
       </p>
       <Button size="xl" className="m-rise-in mt-3 w-full py-5" onClick={onReady} data-testid="ready">
         {t.ready}
-      </Button>
-    </main>
-  );
-}
-
-function DeniedHelp({ onRetry }: { onRetry: () => void }) {
-  const steps = (title: string, list: readonly string[], i: number) => (
-    <div className="rounded-[var(--radius-card)] bg-ink-2 p-5 shadow-[var(--shadow-card)]" style={{ "--i": i } as CSSProperties}>
-      <h2 className="text-2xl font-black">{title}</h2>
-      <ol className="mt-3 space-y-2.5">
-        {list.map((st, n) => (
-          <li key={st} className="flex items-center gap-3 text-lg font-medium leading-snug">
-            <span className="font-display grid size-9 flex-none place-items-center border-2 border-on-accent bg-white text-lg font-bold text-on-accent">{n + 1}</span>
-            <span>{st}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-  return (
-    <main className="theme-dark mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div className="m-stagger flex flex-1 flex-col justify-center gap-4">
-        <div className="flex items-center gap-3" style={{ "--i": 0 } as CSSProperties}>
-          <IconLocate size={40} className="flex-none text-gold-text" />
-          <h1 className="text-4xl font-black tracking-tight">{t.denied.title}</h1>
-        </div>
-        {steps("iPhone", t.denied.ios, 1)}
-        {steps("Android", t.denied.android, 2)}
-      </div>
-      <Button size="xl" className="m-rise-in mt-8 w-full py-5" onClick={onRetry}>
-        {t.denied.retry}
       </Button>
     </main>
   );

@@ -29,6 +29,22 @@ export interface GpsState {
   started: boolean;
 }
 
+export type LocationAnswer = "ok" | "denied" | "unsupported";
+
+/** ADR-044: ask for the location permission before joining. Must be called from a tap (iOS).
+ * Only a «no» stops the pupil: indoors a phone may have permission but no fix yet, and that
+ * is «Ingen GPS» in the teacher's lobby, not a refusal. The position itself is thrown away. */
+export function askLocation(geo = typeof navigator === "undefined" ? undefined : navigator.geolocation): Promise<LocationAnswer> {
+  return new Promise((resolve) => {
+    if (!geo) return resolve("unsupported");
+    geo.getCurrentPosition(
+      () => resolve("ok"),
+      (e) => resolve(e.code === e.PERMISSION_DENIED ? "denied" : "ok"),
+      { enableHighAccuracy: false, maximumAge: 600_000, timeout: 4000 },
+    );
+  });
+}
+
 /** Real device GPS. Restarts the watch when the page becomes visible again
  * (iOS stops GPS while the screen is locked). Fixes pass through gpsFilter
  * (jump rejection + smoothing; raw acc/speed are kept). */

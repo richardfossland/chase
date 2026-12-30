@@ -816,3 +816,13 @@ Tester: `test/live-urgent.test.ts` (terskler, eskalering, wire-format) og `test/
 - Avslått posisjon: hjelpen for å slå den på dekker fortsatt skjermen i lobby og runde, men ikke ved pause, pustepause, samling og premier.
 
 **Uendret:** `tick`, `tick_batch`, `chase-live` og alle terskler.
+
+## ADR-044 — Posisjon er et vilkår for å bli med (2026-12-30)
+
+**Eiers valg:** den som ikke godtar posisjon, kan ikke være med å spille.
+
+**Beslutning:** «Bli med» og «Fortsett» (kode) spør om posisjon før noe sendes til serveren (`askLocation`). Ved nei opprettes ingen spiller, og eleven får hjelp til å slå den på. Før ble eleven med først og spurt etterpå, og kunne få en rolle (for eksempel jeger) uten å kunne spille.
+- Bare et nei stopper. Tillatelse uten posisjon ennå (innendørs, svak GPS) slipper inn og vises som «Ingen GPS» hos læreren.
+- Slås posisjonen av etterpå, dekker hjelpen lobby og runde som før, men ikke pause, pustepause, samling og premier (ADR-043). Signaltap varsles som før.
+- Sperren ligger i nettleseren. Serveren kan ikke vite hva mobilen svarte, og krever ikke noe nytt av API-et (boter og simulator er uendret).
+- Personvern: posisjonen fra spørsmålet kastes. Elever som ikke vil dele posisjon, må få et likeverdig opplegg uten appen (DPIA-malen er oppdatert).

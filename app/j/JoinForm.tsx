@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ApiError, api } from "@/lib/client/api";
+import { askLocation, type LocationAnswer } from "@/lib/client/gps";
+import { LocationHelp } from "@/lib/client/LocationHelp";
 import { identity } from "@/lib/client/identity";
 import { normalizeResumeCode } from "@/lib/codes";
 import { looksLikeFullName } from "@/lib/nickname";
@@ -32,6 +34,7 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newCode, setNewCode] = useState<{ code: string; sessionId: string } | null>(null);
+  const [blocked, setBlocked] = useState<{ why: Exclude<LocationAnswer, "ok">; tries: number } | null>(null);
   const [shake, setShake] = useState(0); // bumps on every error to m-shake
   const nickRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -42,12 +45,20 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
     if (me && initialPin && me.pin === initialPin) router.replace(`/play/${me.sessionId}`);
   }, [initialPin, router]);
 
+  // ADR-044: no player is created (and no code used) until the phone may share its location.
+  async function locationOk() {
+    const a = await askLocation();
+    setBlocked((b) => (a === "ok" ? null : { why: a, tries: (b?.tries ?? 0) + 1 }));
+    return a === "ok";
+  }
+
   async function join(force = false) {
     if (busy) return;
     if (!force && looksLikeFullName(nick)) return setWarnName(true);
     setBusy(true);
     setError(null);
     try {
+      if (!(await locationOk())) return;
       const r = await api.join(pin.trim(), nick.trim(), identity.deviceId());
       identity.savePlayer({
         sessionId: r.sessionId,
@@ -72,6 +83,7 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
     setBusy(true);
     setError(null);
     try {
+      if (!(await locationOk())) return setBusy(false);
       const c = normalizeResumeCode(code);
       const r = await api.resume(pin.trim(), c);
       identity.savePlayer({
@@ -120,6 +132,18 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
           <IconArrowRight size={22} />
         </Button>
       </main>
+    );
+  }
+
+  if (blocked) {
+    return (
+      <LocationHelp
+        busy={busy}
+        again={blocked.tries > 1}
+        unsupported={blocked.why === "unsupported"}
+        onRetry={() => void (mode === "join" ? join(true) : resume())}
+        onBack={() => setBlocked(null)}
+      />
     );
   }
 
@@ -209,9 +233,10 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
             </p>
           )}
 
+          <p className="mt-6 text-center text-base leading-snug text-txt-dim">{t.needLocation}</p>
           {mode === "join" ? (
             <>
-              <Button type="submit" size="xl" className="mt-7 w-full" disabled={!pinOk || !nick.trim() || busy}>
+              <Button type="submit" size="xl" className="mt-3 w-full" disabled={!pinOk || !nick.trim() || busy}>
                 {busy ? t.joining : t.join}
                 {!busy && <IconArrowRight size={22} />}
               </Button>
@@ -221,7 +246,7 @@ export default function JoinForm({ initialPin }: { initialPin?: string }) {
             </>
           ) : (
             <>
-              <Button type="submit" size="xl" className="mt-7 w-full" disabled={!pinOk || code.replace(/[^A-Za-z0-9]/g, "").length !== 6 || busy}>
+              <Button type="submit" size="xl" className="mt-3 w-full" disabled={!pinOk || code.replace(/[^A-Za-z0-9]/g, "").length !== 6 || busy}>
                 {t.resume}
               </Button>
               <Button variant="ghost" className="mt-3 w-full underline underline-offset-4" onClick={() => switchMode("join")}>

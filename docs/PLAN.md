@@ -85,7 +85,7 @@
 
 ### 2.2 Elev
 
-1. Skanner QR → `/j/123456` → skriver kallenavn (filter mot fullt navn og banneord, og læreren kan gi nytt navn).
+1. Skanner QR → `/j/123456` → skriver kallenavn (filter mot fullt navn og banneord, og læreren kan gi nytt navn). **«Bli med» spør om posisjon. Uten tillatelse blir eleven ikke med** (ADR-044).
 2. **«Jeg er klar»-knappen** gjør tre ting i samme brukerhandling: låser opp lyd, ber om GPS-tillatelse og aktiverer Wake Lock. Hvis tillatelsen avslås, vises steg-for-steg-hjelp for iOS og Android.
 3. **Lobby:** egen GPS-status, et animert regelkort for runde 1 (15 sekunder) og «Venter på læreren».
 4. **Runde:** fargekodet fullskjerm (rød = jeger, blå = bytte, gul = varsel). Kart nederst, hovedhandling øverst (Skann/«Vis koden min»). Fremgangsring for runde og poeng.
@@ -97,7 +97,7 @@
 
 ### 2.3 Elever uten fungerende mobil
 
-Alle har mobil, men noen har tomt batteri, ingen data eller ødelagt GPS. Disse kan få rollen **«Postvakt/dommer»**: de står ved en fysisk QR-post eller hjelper læreren. Det er en fullverdig rolle med egen pall («Beste dommer» tildeles manuelt av læreren).
+Alle har mobil, men noen har tomt batteri, ingen data eller ødelagt GPS, eller vil ikke dele posisjon (de kommer ikke inn i appen, ADR-044). Disse kan få rollen **«Postvakt/dommer»**: de står ved en fysisk QR-post eller hjelper læreren. Det er en fullverdig rolle med egen pall («Beste dommer» tildeles manuelt av læreren).
 
 ---
 
