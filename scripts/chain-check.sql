@@ -1,7 +1,7 @@
 -- Kjedesjekk etter migrasjonskjøring i prod (ADR-037). Kjør via Management API eller psql.
 -- Forventet: chain_bad = [], tick_flat = true, tick_like = bare tick og host_snapshot (én rad hver),
 -- catch_lock = true, p7_sim = true, triggers = player_stats_practice_ins/_upd + posts_practice,
--- flash_kind = true (posts.kind tillater 'flash'), svc_away = true (host_snapshot_svc fletter inn away), hide_lock = true (0025), mode_check = true, anon_exec = 0, plan_ok = true.
+-- flash_kind = true (posts.kind tillater 'flash'), svc_away = true (host_snapshot_svc fletter inn away), hide_lock = true (0025), player_view = true (0026), mode_check = true, anon_exec = 0, plan_ok = true.
 with f(t,i) as (values ('_norm_plan','_norm_plan_hs'),('_norm_plan_hs','_norm_plan_so'),('_mode_begin','_mode_begin_lv'),('_mode_begin_lv','_mode_begin_hs'),('_mode_begin_hs','_mode_begin_so'),
  ('_mode_finish','_mode_finish_lv'),('_mode_finish_lv','_mode_finish_hs'),('_mode_finish_hs','_mode_finish_so'),('_mode_upkeep_team','_mode_upkeep_dl'),('_mode_upkeep_dl','_mode_upkeep_lv'),('_mode_upkeep_lv','_mode_upkeep_hs'),('_mode_upkeep_hs','_mode_upkeep_so'),
  ('_mode_tick','_mode_tick_lv'),('_mode_tick_lv','_mode_tick_hs'),('_mode_tick_hs','_mode_tick_so'),('_round_view','_round_view_hs'),('_round_view_hs','_round_view_so'),
@@ -21,4 +21,5 @@ select jsonb_build_object(
  'flash_kind', (select pg_get_constraintdef(oid) like '%flash%' from pg_constraint where conrelid = 'chase.posts'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%kind%'),
  'svc_away', (select prosrc like '%_snapshot_away%' from pg_proc where proname = 'host_snapshot_svc' and pronamespace = 'chase'::regnamespace),
  'hide_lock', (select prosrc like '%for key share%' from pg_proc where proname = '_mode_upkeep_team' and pronamespace = 'chase'::regnamespace),
+ 'player_view', to_regprocedure('chase.player_view(uuid,text,uuid)') is not null,
  'health', (select chase.health()));

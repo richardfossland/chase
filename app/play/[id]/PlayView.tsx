@@ -15,6 +15,7 @@ import { identity, type StoredPlayer } from "@/lib/client/identity";
 import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState, type SimControls } from "@/lib/client/gps";
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
+import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
 import { bearing, haversine, wayOut } from "@/lib/geo";
@@ -338,6 +339,13 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     },
     [react],
   );
+  const onStatusView = useCallback(
+    (v: TickView) => {
+      const merged = mergeStatusView(prev.current, v);
+      if (merged) onView(merged);
+    },
+    [onView],
+  );
   const onEnded = useCallback(() => setEnded(true), []);
   const onKicked = useCallback(() => setKicked(true), []);
   const tickFn = useLiveTick({
@@ -349,13 +357,13 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     ended,
     kicked,
     fast,
-    hasView: view !== null,
     fixRef,
     hasFix: gps.fix !== null,
     fix: gps.fix,
     geo: boot.geo,
     takeSteps,
     onView,
+    onStatusView,
     onEnded,
     onKicked,
   }).tickNow;
@@ -684,7 +692,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       />
     );
   }
-  if (gps.error === "denied") {
+  if (gps.error === "denied" && deniedCovers(status, view !== null)) {
     return <DeniedHelp onRetry={() => gps.start()} />;
   }
 
@@ -813,7 +821,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   if (status === "gathering" && view?.gather) {
     tone = view.gather.checked_in ? "ok" : "warn";
     title = view.gather.checked_in ? t.checkedIn : playlistDone ? t.done : t.gather;
-    body = view.gather.checked_in ? undefined : t.gatherBody(view.gather.distance_m);
+    body = view.gather.checked_in ? undefined : view.gather.distance_m === null ? t.gatherNoGps : t.gatherBody(view.gather.distance_m);
   }
   if (view && status !== "lobby") {
     if (view.safety.geofence === 1) edge = true; // its own strip on the map
@@ -844,7 +852,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const showCompass = status === "live" && (mode === "posts" || (mode === "scoreo" && !soPast)) && !!nearest && !view?.claim && !safetyTone;
   // Where to go: out of danger first, then the assembly point, then the nearest post.
   const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, !!view?.safety.forbidden) : null;
-  const toAssembly = gps.fix && !safetyTone && ((status === "gathering" && view?.gather && !view.gather.checked_in) || (status === "live" && soPast && !so?.arrived))
+  const toAssembly = gps.fix && !gpsLost && !safetyTone && ((status === "gathering" && view?.gather && !view.gather.checked_in) || (status === "live" && soPast && !so?.arrived))
     ? dirOf(gps.fix, boot.geo.assembly)
     : null;
   const sittingOut = role === "sitting_out" && (status === "live" || status === "paused");
@@ -861,7 +869,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const gpsAlert = gpsLost && (
     <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert">
       <IconAlert size={28} className="flex-none" />
-      {t.gpsLost}
+      {status === "gathering" ? t.gpsLostGather : t.gpsLost}
     </p>
   );
   const teamTone = tone === "team" && team ? { background: team.color, color: teamInk(team.color) } : undefined;
