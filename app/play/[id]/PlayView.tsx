@@ -16,6 +16,7 @@ import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState,
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
+import { sosPosition, sosScreen } from "@/lib/client/sosSend";
 import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
@@ -35,6 +36,7 @@ import { HotColdBar } from "./HotColdBar";
 import { TeamMsgBar, TeamStrip } from "./TeamCard";
 import { QuizCard } from "./QuizCard";
 import { useTurn } from "./useTurn";
+import { useSos } from "./useSos";
 import { hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
 import {
   bestStreakS, hunterAlert, liveWarning, multLabel, newFlashPosts, revealedForMap, ringFraction, ringTone,
@@ -138,8 +140,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [kicked, setKicked] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState<{ id: number; text: string; label?: string; teacher?: boolean } | null>(null);
-  const [sosLocal, setSosLocal] = useState(false);
   const [sosDismissed, setSosDismissed] = useState<string | null>(null);
+  /** The SOS the server's view already showed at the last press (an old receipt). */
+  const [sosBefore, setSosBefore] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ id: number; text: string; sub?: string; tone: FlashTone; stamp?: number } | null>(null);
   const [badgeToast, setBadgeToast] = useState<{ id: number; text: string } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -183,6 +186,16 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   }, [gps.fix]);
 
   useWakeLock(ready && !ended);
+
+  // Nødknappen (rule 4): keeps sending until the server has it; see lib/client/sosSend.
+  const tickAfterSos = useRef<() => void>(() => {});
+  const sos = useSos({
+    send: () => api.sos(sessionId, { playerId: me.playerId, token: me.token, ...sosPosition(fixRef.current, Date.now()) }),
+    onSent: () => tickAfterSos.current(),
+    over: ended || kicked,
+  });
+  const sosNow = sosScreen({ local: sos.state.phase, view: view?.sos, dismissed: sosDismissed, before: sosBefore });
+  const sosOpen = sosNow !== null && sosNow !== "acked";
 
   // The session is over: forget this device's identity (PLAN §8 — nothing lingers).
   useEffect(() => {
@@ -368,6 +381,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     onKicked,
   }).tickNow;
   const tickNow = tickFn;
+  useEffect(() => {
+    tickAfterSos.current = () => void tickNow();
+  }, [tickNow]);
 
   // Tick the moment the current phase ends (countdown → round → breather), so
   // the screen flips with the server instead of on the next 10 s interval.
@@ -424,7 +440,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     hidePending: view?.tag?.variant === "hide" && view.tag.hide?.released === false,
   });
   const warned = useRef<string | null>(null);
-  const warnQuiet = sosLocal || (!!view?.sos && !view.sos.acked) || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2;
+  const warnQuiet = sosOpen || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2;
   useEffect(() => {
     if (warnKind && warned.current !== warnKind && !warnQuiet) cue("beep");
     warned.current = warnKind;
@@ -620,31 +636,26 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     [me.playerId, me.token, sessionId, tickNow],
   );
 
-  // Server says acked → local "sent" state ends; the green receipt closes itself after 10 s.
-  const ackedId = view?.sos?.acked ? view.sos.id : null;
+  // The server's view has the last word: an open SOS is «sent»; an answered one ends the
+  // sending, and the green receipt closes itself after 10 s.
+  const viewSosId = view?.sos?.id ?? null;
+  const viewSosAcked = view?.sos?.acked ?? false;
+  const { confirm: confirmSos, reset: resetSos } = sos;
   useEffect(() => {
-    if (!ackedId) return;
-    const first = setTimeout(() => setSosLocal(false), 0);
-    const close = setTimeout(() => setSosDismissed(ackedId), 10_000);
-    return () => {
-      clearTimeout(first);
-      clearTimeout(close);
-    };
-  }, [ackedId]);
+    if (!viewSosId) return;
+    if (!viewSosAcked) confirmSos();
+    else if (viewSosId !== sosBefore) resetSos();
+  }, [viewSosId, viewSosAcked, sosBefore, confirmSos, resetSos]);
+  useEffect(() => {
+    if (!viewSosId || !viewSosAcked) return;
+    const close = setTimeout(() => setSosDismissed(viewSosId), 10_000);
+    return () => clearTimeout(close);
+  }, [viewSosId, viewSosAcked]);
 
-  async function sendSos() {
-    setSosLocal(true);
+  function sendSos() {
+    setSosBefore(view?.sos?.id ?? null);
     vibrate([100, 50, 100]);
-    const f = fixRef.current;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await api.sos(sessionId, { playerId: me.playerId, token: me.token, lat: f?.lat, lng: f?.lng });
-        void tickNow();
-        return;
-      } catch {
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
+    sos.fire();
   }
 
   const openScan = () => {
@@ -692,15 +703,16 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       />
     );
   }
-  const sosOpen = sosLocal || (view?.sos && !view.sos.acked);
-  const sosAcked = !!view?.sos?.acked && view.sos.id !== sosDismissed;
+  const sosAcked = sosNow === "acked";
   // Location switched off after joining: the help covers the game, never the SOS (rule 4).
   if (gps.error === "denied" && deniedCovers(status, view !== null)) {
     return (
       <DeniedScreen
         onRetry={() => gps.start()}
         onSos={sendSos}
-        sos={sosAcked ? "acked" : sosOpen ? "sent" : null}
+        sos={sosNow}
+        sosFatal={sos.state.fatal}
+        onSosRetry={sos.retry}
         phone={boot.teacherPhone}
         message={msgToast?.teacher ? msgToast : null}
         onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
@@ -1139,14 +1151,14 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           </button>
         )}
         {status === "live" && chrome.hotCold && (
-          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={!!sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
+          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
         )}
         {view?.power && chrome.powerBar && status === "live" && (
           <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
         )}
         {team && chrome.teamMsgBar && teamLive && status === "live" && <TeamMsgBar busy={msgBusy} onSend={(k) => void sendTeamMsg(k)} />}
         <div className="flex items-center justify-between gap-3">
-          <SosButton onFire={sendSos} disabled={!!sosOpen} />
+          <SosButton onFire={sendSos} disabled={sosOpen} />
           {view && status !== "lobby" && status !== "countdown" && (
             <div className="flex min-w-0 items-center gap-2.5">
               {showLiveRing(view.live, status) && <LiveRing live={view.live} tone={ringTone(view.live, status)} />}
@@ -1250,7 +1262,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </button>
       )}
 
-      {(sosOpen || sosAcked) && <SosOverlay acked={sosAcked} phone={boot.teacherPhone} onOk={() => view?.sos && setSosDismissed(view.sos.id)} />}
+      {sosNow && <SosOverlay screen={sosNow} fatal={sos.state.fatal} phone={boot.teacherPhone} onOk={() => view?.sos && setSosDismissed(view.sos.id)} onRetry={sos.retry} />}
     </div>
   );
 }

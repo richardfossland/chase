@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { DeniedScreen } from "@/app/play/[id]/Sos";
 import { no } from "@/lib/locale/no";
 
-const html = (sos: "sent" | "acked" | null, phone: string | null = "+4790000000", message: { id: number; label: string; text: string } | null = null) =>
-  renderToStaticMarkup(createElement(DeniedScreen, { onRetry() {}, onSos() {}, onSosOk() {}, sos, phone, message }));
+const html = (sos: "sending" | "sent" | "failed" | "acked" | null, phone: string | null = "+4790000000", message: { id: number; label: string; text: string } | null = null) =>
+  renderToStaticMarkup(createElement(DeniedScreen, { onRetry() {}, onSos() {}, onSosOk() {}, onSosRetry() {}, sos, phone, message }));
 
 describe("location switched off during a session (rule 4)", () => {
   it("keeps SOS and the teacher's number next to the help", () => {
@@ -28,5 +28,19 @@ describe("location switched off during a session (rule 4)", () => {
   it("shows that the alarm is sent, then the teacher's receipt", () => {
     expect(html("sent")).toContain(no.play.sosSent);
     expect(html("acked")).toContain(no.play.sosAcked);
+  });
+  it("does not claim the teacher is told before the server has answered", () => {
+    const h = html("sending");
+    expect(h).toContain(no.play.sosSending);
+    expect(h).not.toContain(no.play.sosSent);
+    expect(h).toContain('href="tel:+4790000000"');
+  });
+  it("says it did not get through, with a call button and «Prøv igjen»", () => {
+    const h = html("failed");
+    expect(h).toContain(no.play.sosFailed);
+    expect(h).not.toContain(no.play.sosSent);
+    expect(h).toContain('href="tel:+4790000000"');
+    expect(h).toContain('data-testid="sos-retry"');
+    expect(html("failed", null)).toContain(no.play.sosFailedNoPhone);
   });
 });
