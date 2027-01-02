@@ -18,7 +18,7 @@
     "test:db": "./scripts/test-db.sh"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.121.0",
     "barcode-detector": "3.2.3",
     "maplibre-gl": "^6.18.0",
     "next": "16.4.6",
@@ -30,18 +30,18 @@
   "devDependencies": {
     "@opennextjs/cloudflare": "1.20.16",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26",
+    "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
-    "@typescript/native": "npm:typescript@~7.0.2",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@typescript/native": "npm:typescript@~7.1.2",
+    "@vitejs/plugin-react": "^6.4.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.14.0",
+    "eslint": "^10.17.0",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vitest": "^5.1.0",
-    "wrangler": "^4.160.0"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }
