@@ -50,7 +50,7 @@ export const LEGAL: LegalDoc[] = [
       {
         h: "4. Varighet og sletting",
         p: [
-          "Posisjoner og telefonnummer slettes når læreren avslutter økta. Øvrige opplysninger slettes automatisk senest 24 timer etter øktslutt. Økter som ikke avsluttes, avsluttes og renses automatisk etter 4 timer.",
+          "Posisjoner og telefonnummer slettes når læreren avslutter økta. Øvrige opplysninger slettes automatisk senest 24 timer etter øktslutt. Økter som ikke avsluttes, avsluttes og renses automatisk 4 timer etter at spillet ble startet. Økter som aldri startes, renses 4 timer etter at første elev ble med, og senest 24 timer etter at de ble opprettet.",
           "Lærerens bibliotek (lagrede områder og opplegg) er knyttet til en anonym lærernøkkel og inneholder ikke personopplysninger om elever. Det slettes når læreren sletter det, eller etter 13 måneder uten bruk.",
         ],
       },

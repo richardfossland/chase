@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_UNREAD, addTeacherMessage } from "@/lib/client/teacherMessages";
+import { MAX_UNREAD, addTeacherMessage, markMessagesRead, readMessageIds } from "@/lib/client/teacherMessages";
 
 describe("unread messages from the teacher", () => {
   it("keeps an unread message when a new one comes, newest first", () => {
@@ -17,5 +17,35 @@ describe("unread messages from the teacher", () => {
     for (let i = 1; i < 10; i++) list = addTeacherMessage(list, { id: i, text: String(i) });
     expect(list).toHaveLength(MAX_UNREAD);
     expect(list[0].id).toBe(9);
+  });
+});
+
+describe("messages the pupil has pressed OK on", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const storage = () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) });
+    return m;
+  };
+
+  it("are remembered per session, across reloads", () => {
+    storage();
+    markMessagesRead("a", [1, 2]);
+    markMessagesRead("a", [2, 3]);
+    expect([...readMessageIds("a")]).toEqual([1, 2, 3]);
+    expect(readMessageIds("b").size).toBe(0);
+  });
+  it("keeps only the newest ids", () => {
+    storage();
+    markMessagesRead("a", Array.from({ length: 250 }, (_, i) => i));
+    const ids = readMessageIds("a");
+    expect(ids.size).toBe(200);
+    expect(ids.has(249)).toBe(true);
+  });
+  it("survives broken or missing storage", () => {
+    storage().set("chase:read-msgs:a", "not json");
+    expect(readMessageIds("a").size).toBe(0);
+    vi.unstubAllGlobals();
+    expect(() => markMessagesRead("a", [1])).not.toThrow();
   });
 });

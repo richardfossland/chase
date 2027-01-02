@@ -16,7 +16,7 @@ import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState,
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
-import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMessages";
+import { addTeacherMessage, markMessagesRead, readMessageIds, type TeacherMessage } from "@/lib/client/teacherMessages";
 import { bootFailure, bootRetryMs, forgetsPlayer } from "@/lib/client/boot";
 import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
@@ -504,8 +504,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   // A ding for new messages.
   useEffect(() => {
     if (!view) return;
+    const read = view.messages.length ? readMessageIds(sessionId) : null;
     for (const m of view.messages) {
-      if (seenMsg.current.has(m.id)) continue;
+      if (seenMsg.current.has(m.id) || read?.has(m.id)) continue;
       seenMsg.current.add(m.id);
       setTeacherMsgs((unread) => addTeacherMessage(unread, m));
       // The full-screen scanners and my code would hide it.
@@ -515,7 +516,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       playDing();
       vibrate(200);
     }
-  }, [view]);
+  }, [view, sessionId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -757,7 +758,10 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     setPrevPts(pts);
     if (pts > prevPts) setPtsBump(ptsBump + 1);
   }
-  const readTeacher = useCallback(() => setTeacherMsgs([]), []);
+  const readTeacher = useCallback(() => {
+    markMessagesRead(sessionId, seenMsg.current);
+    setTeacherMsgs([]);
+  }, [sessionId]);
   const badgeToastView = useMemo(() => (badgeToast ? { ...badgeToast, label: t.newBadge } : null), [badgeToast]);
 
   if (kicked) return <Fullscreen tone="neutral" title={t.kicked} link />;
