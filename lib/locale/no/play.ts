@@ -70,6 +70,7 @@ export const play = {
     callTeacher: "Ring lærer",
     callTeacherLabel: "Ring lærer",
     message: "Fra læreren",
+    messageOk: "OK",
     sessionLost: "Fant ikke økta. Den kan være ferdig.",
     toJoin: "Bli med på nytt",
     sim: { title: "Sim-GPS", acc: (m: number) => `±${m} m`, signal: "Signal" },

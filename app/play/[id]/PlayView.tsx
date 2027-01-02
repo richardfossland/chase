@@ -16,6 +16,7 @@ import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState,
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
+import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMessages";
 import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
 import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
@@ -38,6 +39,7 @@ import { TeamMsgBar, TeamStrip } from "./TeamCard";
 import { QuizCard } from "./QuizCard";
 import { useTurn } from "./useTurn";
 import { useSos } from "./useSos";
+import { TeacherCard } from "./TeacherCard";
 import { hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
 import {
   bestStreakS, hunterAlert, liveWarning, multLabel, newFlashPosts, revealedForMap, ringFraction, ringTone,
@@ -140,7 +142,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [ended, setEnded] = useState(false);
   const [kicked, setKicked] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [toast, setToast] = useState<{ id: number; text: string; label?: string; teacher?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; label?: string } | null>(null);
+  const [teacherMsgs, setTeacherMsgs] = useState<TeacherMessage[]>([]);
   const [sosDismissed, setSosDismissed] = useState<string | null>(null);
   /** The SOS the server's view already showed at the last press (an old receipt). */
   const [sosBefore, setSosBefore] = useState<string | null>(null);
@@ -473,7 +476,11 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     for (const m of view.messages) {
       if (seenMsg.current.has(m.id)) continue;
       seenMsg.current.add(m.id);
-      setToast({ id: m.id, text: m.text, teacher: true });
+      setTeacherMsgs((unread) => addTeacherMessage(unread, m));
+      // The full-screen scanners and my code would hide it.
+      setScanning(false);
+      setCatching(false);
+      setShowCode(false);
       playDing();
       vibrate(200);
     }
@@ -693,7 +700,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     setPrevPts(pts);
     if (pts > prevPts) setPtsBump(ptsBump + 1);
   }
-  const msgToast = useMemo(() => (toast ? { ...toast, label: toast.label ?? t.message } : null), [toast]);
+  const readTeacher = useCallback(() => setTeacherMsgs([]), []);
   const badgeToastView = useMemo(() => (badgeToast ? { ...badgeToast, label: t.newBadge } : null), [badgeToast]);
 
   if (kicked) return <Fullscreen tone="neutral" title={t.kicked} link />;
@@ -729,7 +736,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         sosFatal={sos.state.fatal}
         onSosRetry={sos.retry}
         phone={boot.teacherPhone}
-        message={msgToast?.teacher ? msgToast : null}
+        messages={teacherMsgs}
+        onMessagesOk={readTeacher}
         onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
       />
     );
@@ -1135,6 +1143,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
 
       {/* 3. One main action, then SOS, points and the teacher's number: always in the same place. */}
       <footer className="relative z-[15] flex flex-none flex-col gap-2.5 bg-ink px-3.5 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+        <TeacherCard messages={teacherMsgs} onOk={readTeacher} />
         {way && (
           <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
         )}
@@ -1177,7 +1186,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           </button>
         )}
         {status === "live" && chrome.hotCold && (
-          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || inDanger} />
+          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || inDanger || teacherMsgs.length > 0} />
         )}
         {view?.power && chrome.powerBar && status === "live" && (
           <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
@@ -1217,8 +1226,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       </footer>
 
-      <Toast toast={msgToast} />
-      <Toast toast={msgToast ? null : badgeToastView} />
+      <Toast toast={toast} />
+      <Toast toast={toast ? null : badgeToastView} />
 
       {/* Never over the SOS screen (safety beats game). */}
       {flash && !sosOpen && !sosAcked && (
@@ -1243,7 +1252,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       )}
 
-      {view?.quiz && (status === "live" || status === "paused") && quizDone !== view.quiz.no && (
+      {/* The quiz card fills the screen: a message from the teacher goes first. */}
+      {view?.quiz && !teacherMsgs.length && (status === "live" || status === "paused") && quizDone !== view.quiz.no && (
         <QuizCard
           key={view.quiz.no}
           quiz={view.quiz}

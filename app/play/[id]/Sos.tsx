@@ -3,10 +3,13 @@
 import { useRef, useState } from "react";
 
 import { LocationHelp } from "@/lib/client/LocationHelp";
-import { Toast, cx } from "@/lib/client/ui";
+import { cx } from "@/lib/client/ui";
 import { IconAlert, IconCheck, IconPhone } from "@/lib/client/ui/icons";
 import { no } from "@/lib/locale/no";
 import type { SosScreen } from "@/lib/client/sosSend";
+import type { TeacherMessage } from "@/lib/client/teacherMessages";
+
+import { TeacherCard } from "./TeacherCard";
 
 const t = no.play;
 const SOS_HOLD_MS = 1500;
@@ -102,7 +105,7 @@ export function SosOverlay({ screen, fatal = false, phone, onOk, onRetry }: {
 }
 
 /** Location switched off after joining (ADR-044): help to turn it on, with SOS and the teacher's number always in view, and the teacher's messages on top. */
-export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone, message, onSosOk }: {
+export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone, messages, onMessagesOk, onSosOk }: {
   onRetry: () => void;
   onSos: () => void;
   sos: SosScreen;
@@ -110,13 +113,17 @@ export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone,
   onSosRetry: () => void;
   phone?: string | null;
   /** A message from the teacher (never game news: the pupil is not playing). */
-  message: { id: number; label: string; text: string } | null;
+  messages: TeacherMessage[];
+  onMessagesOk: () => void;
   onSosOk: () => void;
 }) {
   return (
     <div className="theme-dark relative flex h-dvh flex-col overflow-hidden bg-ink text-txt">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <LocationHelp embedded onRetry={onRetry} />
+      </div>
+      <div className="flex-none px-3.5 empty:hidden">
+        <TeacherCard messages={messages} onOk={onMessagesOk} />
       </div>
       <footer className="flex flex-none items-center justify-between gap-3 border-t border-line bg-ink px-3.5 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
         <SosButton onFire={onSos} disabled={sos !== null && sos !== "acked"} />
@@ -127,7 +134,6 @@ export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone,
           </a>
         )}
       </footer>
-      <Toast toast={message} />
       {sos && <SosOverlay screen={sos} fatal={sosFatal} phone={phone} onOk={onSosOk} onRetry={onSosRetry} />}
     </div>
   );
