@@ -826,3 +826,13 @@ Tester: `test/live-urgent.test.ts` (terskler, eskalering, wire-format) og `test/
 - Slås posisjonen av etterpå, dekker hjelpen lobby og runde som før, men ikke pause, pustepause, samling og premier (ADR-043). Signaltap varsles som før. Nødknappen og «Ring lærer» ligger fast nederst på hjelpeskjermen (regel 4); nødalarmen sendes da med siste kjente posisjon, eller uten. Beskjeder fra læreren vises også der, men ikke spillvarsler.
 - Sperren ligger i nettleseren. Serveren kan ikke vite hva mobilen svarte, og krever ikke noe nytt av API-et (boter og simulator er uendret).
 - Personvern: posisjonen fra spørsmålet kastes. Elever som ikke vil dele posisjon, må få et likeverdig opplegg uten appen (DPIA-malen er oppdatert).
+
+## ADR-045 — Nødknapp og kontakt: skjermen sier bare det den vet (2027-01-02)
+
+**Beslutning:**
+- «Læreren er varslet» vises først når serveren har svart ok eller visningen viser åpen SOS. Før det står det «Sender …», etter 10 s «Fikk ikke sendt» med ring-knapp mens mobilen prøver videre (pause maks 5 s). Avslag (auth, avsluttet, kastet ut) prøves ikke på nytt av seg selv.
+- SOS sender posisjon bare når fixet er høyst 30 s gammelt.
+- Uten svar fra serveren (6 s i runden, 11 s uten GPS, 15 s i rolige faser) sier elevskjermen «Ingen kontakt med læreren» og varsler utenfor/sperret fra egen posisjon. Lærerpanelet sier «Ingen kontakt i N s» etter 7 s.
+- Beskjeder fra læreren står til eleven trykker OK.
+
+Ingen endringer i database eller API.

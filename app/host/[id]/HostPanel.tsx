@@ -9,7 +9,9 @@ import { ConfirmDialog } from "@/lib/client/ConfirmDialog";
 import { planHasEvents, planHasTeamRound } from "@/lib/client/hostPlan";
 import { identity } from "@/lib/client/identity";
 import { QRCode } from "@/lib/client/QRCode";
-import { audioReady, unlockAudio } from "@/lib/client/sound";
+import { useWakeLock } from "@/lib/client/gps";
+import { hostSilentS, hostWarning } from "@/lib/client/live";
+import { unlockAudio, watchAudio } from "@/lib/client/sound";
 import { buttonClass, Chip, cx, Sheet, useCountUp } from "@/lib/client/ui";
 import { RoleMark } from "@/lib/client/ui/brand";
 import {
@@ -139,6 +141,23 @@ export default function HostPanel({ sessionId }: { sessionId: string }) {
   return <Panel hs={hs as HostSession & { snap: Snapshot; geo: NonNullable<HostSession["geo"]> }} />;
 }
 
+/** The teacher must know when the map and the alarms on it are old. */
+function ContactWarning({ error, lastOkAt }: { error: string | null; lastOkAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+  const w = hostWarning(error, hostSilentS(lastOkAt, Math.max(now, lastOkAt ?? 0)));
+  if (!w) return null;
+  return (
+    <div className="bg-warn px-4 py-2.5 font-bold text-on-accent" role="status" data-testid="host-contact">
+      {w.silentS !== null && <p className="text-lg">{h.silent(w.silentS)}</p>}
+      {w.error && <p>{w.error === "timeout" ? h.errors.network : (h.errors[w.error] ?? h.errors.default)}</p>}
+    </div>
+  );
+}
+
 function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<HostSession["geo"]> } }) {
   const { snap, geo } = hs;
   const mapRef = useRef<HostMapHandle>(null);
@@ -152,8 +171,11 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- window/audio are client-only
     setOrigin(window.location.origin);
-    setSound(audioReady());
   }, []);
+  // The siren only reaches the teacher while the screen is awake and the audio runs:
+  // iOS can stop both at any time, so both are watched for the whole session.
+  useWakeLock(true);
+  useEffect(() => watchAudio(setSound), []);
 
   const sosPlayers = useMemo(
     () => new Set(snap.alarms.filter((a) => a.kind === "sos" && !a.resolved).map((a) => a.player_id ?? "")),
@@ -228,12 +250,7 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
   return (
     <div
       className="host-panel relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden bg-ink lg:grid-cols-[minmax(0,1fr)_25rem]"
-      onPointerDown={() => {
-        if (!sound) {
-          unlockAudio();
-          setTimeout(() => setSound(audioReady()), 50);
-        }
-      }}
+      onPointerDown={() => unlockAudio()}
     >
       {/* 1. What is on, how long is left. */}
       <div className="col-start-1 row-start-1">
@@ -244,7 +261,7 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
             {h.soundOff}
           </button>
         )}
-        {hs.error === "network" || hs.error === "timeout" ? <p className="bg-warn px-4 py-2.5 font-bold text-on-accent" role="status">{h.errors.network}</p> : null}
+        <ContactWarning error={hs.error} lastOkAt={hs.lastOkAt} />
         {paused && <p className="bg-warn px-4 py-2.5 font-bold text-on-accent">{h.pausedHint}</p>}
       </div>
 

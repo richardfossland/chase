@@ -26,7 +26,8 @@ function getCtx(): AudioContext | null {
 
 export function unlockAudio(): void {
   const c = getCtx();
-  if (c && c.state === "suspended") c.resume().catch(() => {});
+  // Not only "suspended": iOS leaves the context "interrupted" after a call or a locked screen.
+  if (c && c.state !== "running" && c.state !== "closed") c.resume().catch(() => {});
 }
 export function setSoundEnabled(v: boolean): void {
   enabled = v;
@@ -91,6 +92,21 @@ export function playSiren(): void {
 /** True once the browser lets us make sound (after a user gesture). */
 export function audioReady(): boolean {
   return getCtx()?.state === "running";
+}
+
+/** How often the teacher's panel checks that the alarm sound still works. */
+export const AUDIO_CHECK_MS = 1000;
+
+/** Report now, every second and when the page is shown again whether sound is possible. */
+export function watchAudio(onChange: (ready: boolean) => void): () => void {
+  const check = () => onChange(audioReady());
+  check();
+  const iv = setInterval(check, AUDIO_CHECK_MS);
+  document.addEventListener("visibilitychange", check);
+  return () => {
+    clearInterval(iv);
+    document.removeEventListener("visibilitychange", check);
+  };
 }
 
 // ── Game feedback (phase 2). Short, distinct, readable at a run. ──

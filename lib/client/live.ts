@@ -249,6 +249,24 @@ export function fixDelayMs(now: number, lastSentAt: number | null): number {
 export const HOST_PUSH_STALE_MS = 4500; // no push for this long (one missed 2 s push + slack): poll fast again
 export const HOST_WATCHDOG_MS = 10000; // HTTP poll interval while pushes arrive
 
+/**
+ * The teacher's picture is old after this long without an answer. A little over 6 s:
+ * when the pushes stop, the HTTP poll takes over only after up to 6.5 s.
+ */
+export const HOST_SILENT_MS = 7000;
+
+/** Seconds without contact, once the picture is too old to trust; else null. */
+export function hostSilentS(lastOkAt: number | null, now: number): number | null {
+  if (lastOkAt === null || now - lastOkAt < HOST_SILENT_MS) return null;
+  return Math.floor((now - lastOkAt) / 1000);
+}
+
+/** The warning under the top bar: every error except auth (that has its own screen). */
+export function hostWarning(error: string | null, silentS: number | null): { silentS: number | null; error: string | null } | null {
+  const shown = error === "auth" ? null : error;
+  return shown === null && silentS === null ? null : { silentS, error: shown };
+}
+
 /** Should the host's poll timer fetch over HTTP now? */
 export function hostPollDue(o: { wsReady: boolean; lastPushAt: number | null; lastHttpAt: number | null; now: number }): boolean {
   const pushing = o.wsReady && o.lastPushAt !== null && o.now - o.lastPushAt < HOST_PUSH_STALE_MS;

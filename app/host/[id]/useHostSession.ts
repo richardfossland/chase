@@ -19,6 +19,8 @@ export interface HostSession {
   snap: Snapshot | null;
   geo: SessionGeo | null;
   error: string | null;
+  /** When the server last answered (snapshot or push); null before the first. */
+  lastOkAt: number | null;
   refresh: () => Promise<void>;
   act: (action: HostAction, payload?: Record<string, unknown>) => Promise<boolean>;
   /** Like act, but hands back the error code (null = done) for messages in a sheet. */
@@ -40,6 +42,7 @@ export function useHostSession(sessionId: string, token: string | null): HostSes
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [geo, setGeo] = useState<SessionGeo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastOkAt, setLastOkAt] = useState<number | null>(null);
   const hidden = useTabHidden();
   const inflight = useRef(false);
   const needGeo = useRef(true);
@@ -61,6 +64,7 @@ export function useHostSession(sessionId: string, token: string | null): HostSes
       // Keep `live` from the HTTP answer even when the rest is older than a push (kill switch).
       setSnap((prev) => (prev && olderSnapshot(prev, s) ? { ...prev, live: s.live } : s));
       setError(null);
+      setLastOkAt(Date.now());
     } catch (e) {
       setError(e instanceof ApiError ? e.code : "network");
     } finally {
@@ -98,6 +102,7 @@ export function useHostSession(sessionId: string, token: string | null): HostSes
           lastPushAt.current = Date.now();
           setSnap((prev) => (prev && !olderSnapshot(prev, m.v) ? mergeHostPush(prev, m.v) : prev));
           setError(null);
+          setLastOkAt(lastPushAt.current);
         } else if (m.t === "alarm") {
           void refreshRef.current();
         }
@@ -234,5 +239,5 @@ export function useHostSession(sessionId: string, token: string | null): HostSes
     }
   }, [sessionId, token]);
 
-  return { sessionId, snap, geo, error, refresh, act, tryAct, ack, setVoice, voiceBusy, end, loadReport };
+  return { sessionId, snap, geo, error, lastOkAt, refresh, act, tryAct, ack, setVoice, voiceBusy, end, loadReport };
 }

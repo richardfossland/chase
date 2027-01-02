@@ -13,11 +13,12 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 
 import { ApiError, api, type TickView } from "@/lib/client/api";
 import type { Fix } from "@/lib/client/gps";
-import { LiveSocket, fixDelayMs } from "@/lib/client/live";
-import { STATUS_GAP_MS } from "@/lib/client/statusView";
+import { LiveSocket, MIN_FIX_GAP_MS, fixDelayMs } from "@/lib/client/live";
+import { statusWaitMs } from "@/lib/client/statusView";
 import { useChannel } from "@/lib/client/useChannel";
+import { SafetyLedger } from "@/lib/client/safetyLedger";
 import { CLOSE, type ServerMsg } from "@/lib/live/protocol";
-import { escalates, fixSafety, type FixSafety, type SafetyGeo } from "@/lib/live/urgent";
+import { fixSafety, type SafetyGeo } from "@/lib/live/urgent";
 import { channels } from "@/lib/realtime";
 
 const FAST_MS = 2000; // active round / gathering (PLAN §9.2)
@@ -64,8 +65,8 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
   const statusBusy = useRef(false);
   const statusAt = useRef<number | null>(null);
   const statusLater = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** What the server last heard from us, geofence-wise (urgent check, ADR-038). */
-  const lastSafety = useRef<FixSafety | null>(null);
+  /** What the server has heard from us, geofence-wise (urgent check, ADR-038). */
+  const [ledger] = useState(() => new SafetyLedger(MIN_FIX_GAP_MS));
   const geoRef = useRef(geo);
   useEffect(() => {
     geoRef.current = geo;
@@ -73,10 +74,11 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
 
   const fresh = useCallback(() => !!fixRef.current && Date.now() - fixRef.current.at <= STALE_FIX_MS, [fixRef]);
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (poll: boolean) => {
     if (statusBusy.current || statusLater.current) return;
-    const wait = statusAt.current === null ? 0 : statusAt.current + STATUS_GAP_MS - Date.now();
+    const wait = statusWaitMs({ now: Date.now(), lastAt: statusAt.current, poll, fast: cb.current.fast });
     if (wait > 0) {
+      if (poll) return; // the next interval asks
       // A hint right after a request must not be lost: ask again at the earliest allowed moment.
       statusLater.current = setTimeout(() => {
         statusLater.current = null;
@@ -110,8 +112,8 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
     if (!f || inflight.current || Date.now() - f.at > STALE_FIX_MS) return;
     inflight.current = true;
     const safety = fixSafety(f, geoRef.current);
-    const urgent = escalates(lastSafety.current, safety) || undefined;
-    lastSafety.current = safety;
+    const urgent = ledger.urgent(safety, Date.now()) || undefined;
+    ledger.sent(safety, Date.now());
     try {
       const v = await api.tick(sessionId, {
         playerId,
@@ -124,16 +126,18 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
         steps: takeSteps() || undefined,
         urgent,
       });
+      ledger.answered();
       cb.current.onView(v);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       if (code === "ended") cb.current.onEnded();
       else if (code === "kicked") cb.current.onKicked();
       // network/timeout/stale: the next tick tries again
+      ledger.lost();
     } finally {
       inflight.current = false;
     }
-  }, [sessionId, playerId, token, fixRef, takeSteps]);
+  }, [sessionId, playerId, token, fixRef, takeSteps, ledger]);
 
   const wsSend = useCallback((): boolean => {
     const s = sock.current;
@@ -141,7 +145,7 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
     const f = fixRef.current;
     if (!f || Date.now() - f.at > STALE_FIX_MS) return true; // nothing fresh to say; not a transport failure
     const safety = fixSafety(f, geoRef.current);
-    const urgent = escalates(lastSafety.current, safety);
+    const urgent = ledger.urgent(safety, Date.now());
     const wait = urgent ? 0 : fixDelayMs(Date.now(), lastSent.current);
     if (wait > 0) {
       // Too soon after the last fix: send one at the earliest allowed moment.
@@ -164,7 +168,7 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
     });
     if (ok) {
       lastSent.current = Date.now();
-      lastSafety.current = safety;
+      ledger.sent(safety, Date.now());
       // An urgent fix just went out with the newest position: a deferred one has nothing to add.
       if (urgent && pending.current) {
         clearTimeout(pending.current);
@@ -172,11 +176,12 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
       }
     }
     return ok;
-  }, [fixRef, takeSteps]);
+  }, [fixRef, takeSteps, ledger]);
 
-  const tickNow = useCallback(() => {
+  /** `poll` = the regular interval, not a hint or something the pupil did. */
+  const tickNow = useCallback((poll = false) => {
     if (!fresh()) {
-      void fetchStatus();
+      void fetchStatus(poll);
       return;
     }
     if (wsSend()) return;
@@ -192,8 +197,10 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
   useEffect(() => {
     if (!wanted || !path) return;
     const onMsg = (m: ServerMsg) => {
-      if (m.t === "view") cb.current.onView(m.v as unknown as TickView);
-      else if (m.t === "hint") tickRef.current();
+      if (m.t === "view") {
+        ledger.answered();
+        cb.current.onView(m.v as unknown as TickView);
+      } else if (m.t === "hint") tickRef.current();
       else if (m.t === "err") {
         if (m.error === "ended") cb.current.onEnded();
         else if (m.error === "kicked") cb.current.onKicked();
@@ -209,6 +216,7 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
           tickRef.current(); // first fix over the socket right away
           return;
         }
+        ledger.lost(); // whatever was on its way is gone
         if (d?.code === CLOSE.ended) cb.current.onEnded();
         else if (d?.code === CLOSE.kicked) cb.current.onKicked();
         // Not ready any more (dropped, not_found, auth, disabled): HTTP takes over at once.
@@ -223,12 +231,12 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
       pending.current = null;
       setWsReady(false);
     };
-  }, [wanted, path, playerId, token]);
+  }, [wanted, path, playerId, token, ledger]);
 
   useEffect(() => {
     if (!ready || ended || kicked) return;
-    const first = setTimeout(tickNow, 0);
-    const iv = setInterval(tickNow, fast ? FAST_MS : SLOW_MS);
+    const first = setTimeout(() => tickNow(), 0);
+    const iv = setInterval(() => tickNow(true), fast ? FAST_MS : SLOW_MS);
     return () => {
       clearTimeout(first);
       clearInterval(iv);
@@ -239,8 +247,8 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
   // or forbidden-zone alarm goes out now, not on the next 2 s interval.
   useEffect(() => {
     if (!ready || ended || kicked || !fix) return;
-    if (escalates(lastSafety.current, fixSafety(fix, geoRef.current))) tickNow();
-  }, [fix, ready, ended, kicked, tickNow]);
+    if (ledger.urgent(fixSafety(fix, geoRef.current), Date.now())) tickNow();
+  }, [fix, ready, ended, kicked, tickNow, ledger]);
 
   // First fix after «Jeg er klar»: report at once instead of waiting a full interval.
   useEffect(() => {

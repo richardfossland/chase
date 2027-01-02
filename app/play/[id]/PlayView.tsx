@@ -16,7 +16,11 @@ import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState,
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
-import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
+import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMessages";
+import { bootFailure, bootRetryMs, forgetsPlayer } from "@/lib/client/boot";
+import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
+import { sosPosition, sosScreen } from "@/lib/client/sosSend";
+import { DeniedScreen, ReadySafety, SosButton, SosOverlay } from "./Sos";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
 import { bearing, haversine, wayOut } from "@/lib/geo";
@@ -35,7 +39,9 @@ import { HotColdBar } from "./HotColdBar";
 import { TeamMsgBar, TeamStrip } from "./TeamCard";
 import { QuizCard } from "./QuizCard";
 import { useTurn } from "./useTurn";
-import { hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
+import { useSos } from "./useSos";
+import { TeacherCard } from "./TeacherCard";
+import { gameNews, hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
 import {
   bestStreakS, hunterAlert, liveWarning, multLabel, newFlashPosts, revealedForMap, ringFraction, ringTone,
   sendAway, shouldSendAway, showLiveRing, soonestFlash, warnLeftS, type RingTone,
@@ -92,30 +98,60 @@ export default function PlayView({ sessionId }: { sessionId: string }) {
     setMeId(p && p.sessionId === sessionId ? p : null);
   }, [sessionId]);
 
+  /** The last attempt did not get through: say «Kobler til …» and go on trying. */
+  const [retrying, setRetrying] = useState(false);
+
   useEffect(() => {
     if (!me) return;
     let cancelled = false;
-    api
-      .me(sessionId, me.playerId, me.token)
-      .then((b) => !cancelled && setBoot(b))
-      .catch((e) => {
+    let busy = false;
+    let done = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const load = async () => {
+      if (cancelled || done || busy) return;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      busy = true;
+      try {
+        const b = await api.me(sessionId, me.playerId, me.token);
         if (cancelled) return;
-        const code = e instanceof ApiError ? e.code : "";
-        if (code === "kicked") setFatal("kicked");
-        else if (code === "auth" || code === "not_found") {
-          identity.clearPlayer();
-          setFatal("lost");
-        } else setFatal("lost");
-      });
+        done = true;
+        setBoot(b);
+      } catch (e) {
+        if (cancelled) return;
+        const failure = bootFailure(e);
+        if (failure === "retry") {
+          setRetrying(true);
+          timer = setTimeout(load, bootRetryMs(attempt++));
+        } else {
+          done = true;
+          if (forgetsPlayer(e)) identity.clearPlayer();
+          setFatal(failure);
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const now = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    void load();
+    window.addEventListener("online", now);
+    document.addEventListener("visibilitychange", now);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("online", now);
+      document.removeEventListener("visibilitychange", now);
     };
   }, [me, sessionId]);
 
   if (me === undefined) return <main className="theme-dark min-h-dvh bg-ink" />;
   if (me === null || fatal === "lost") return <Fullscreen tone="neutral" title={t.sessionLost} link />;
   if (fatal === "kicked") return <Fullscreen tone="neutral" title={t.kicked} link />;
-  if (!boot) return <Fullscreen tone="neutral" title={t.gpsSearching} />;
+  if (fatal === "ended") return <Fullscreen tone="neutral" title={t.ended} body={t.endedBody} link />;
+  if (!boot) return <Fullscreen tone="neutral" title={retrying ? t.connecting : t.gpsSearching} />;
 
   return simRequested ? <SimGame me={me} boot={boot} /> : <DeviceGame me={me} boot={boot} />;
 }
@@ -137,9 +173,11 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [ended, setEnded] = useState(false);
   const [kicked, setKicked] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [toast, setToast] = useState<{ id: number; text: string; label?: string; teacher?: boolean } | null>(null);
-  const [sosLocal, setSosLocal] = useState(false);
+  const [toast, setToast] = useState<{ id: number; text: string; label?: string } | null>(null);
+  const [teacherMsgs, setTeacherMsgs] = useState<TeacherMessage[]>([]);
   const [sosDismissed, setSosDismissed] = useState<string | null>(null);
+  /** The SOS the server's view already showed at the last press (an old receipt). */
+  const [sosBefore, setSosBefore] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ id: number; text: string; sub?: string; tone: FlashTone; stamp?: number } | null>(null);
   const [badgeToast, setBadgeToast] = useState<{ id: number; text: string } | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -156,6 +194,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [quizBusy, setQuizBusy] = useState(false);
   const [quizDone, setQuizDone] = useState<number | null>(null);
   const [offsetMs, setOffsetMs] = useState(0); // server − client clock (rule 6: server time is the truth)
+  /** When the server last answered this phone (from «Jeg er klar»). */
+  const [lastAnswerAt, setLastAnswerAt] = useState<number | null>(null);
 
   const fixRef = useRef<Fix | null>(null);
   const seenMsg = useRef<Set<number>>(new Set());
@@ -183,6 +223,16 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   }, [gps.fix]);
 
   useWakeLock(ready && !ended);
+
+  // Nødknappen (rule 4): keeps sending until the server has it; see lib/client/sosSend.
+  const tickAfterSos = useRef<() => void>(() => {});
+  const sos = useSos({
+    send: () => api.sos(sessionId, { playerId: me.playerId, token: me.token, ...sosPosition(fixRef.current, Date.now()) }),
+    onSent: () => tickAfterSos.current(),
+    over: ended || kicked,
+  });
+  const sosNow = sosScreen({ local: sos.state.phase, view: view?.sos, dismissed: sosDismissed, before: sosBefore });
+  const sosOpen = sosNow !== null && sosNow !== "acked";
 
   // The session is over: forget this device's identity (PLAN §8 — nothing lingers).
   useEffect(() => {
@@ -333,6 +383,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const onView = useCallback(
     (v: TickView) => {
       setOffsetMs(Date.parse(v.server_now) - Date.now());
+      setLastAnswerAt(Date.now());
       setView(v);
       react(v);
       if (v.status === "ended") setEnded(true);
@@ -341,6 +392,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   );
   const onStatusView = useCallback(
     (v: TickView) => {
+      setLastAnswerAt(Date.now());
       const merged = mergeStatusView(prev.current, v);
       if (merged) onView(merged);
     },
@@ -368,6 +420,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     onKicked,
   }).tickNow;
   const tickNow = tickFn;
+  useEffect(() => {
+    tickAfterSos.current = () => void tickNow();
+  }, [tickNow]);
 
   // Tick the moment the current phase ends (countdown → round → breather), so
   // the screen flips with the server instead of on the next 10 s interval.
@@ -386,6 +441,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       unlockAudio();
+      // Just back: give the first answer a few seconds before saying there is no contact.
+      setLastAnswerAt((at) => at === null ? at : Math.max(at, Date.now() - 2000));
       setTimeout(() => void tickNow(), 1500);
     };
     document.addEventListener("visibilitychange", onVis);
@@ -423,27 +480,38 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     role: view?.role,
     hidePending: view?.tag?.variant === "hide" && view.tag.hide?.released === false,
   });
+  // Without contact the phone warns from its own position (rule 4).
+  const lost = ready && contactLost(lastAnswerAt, now, contactLimitMs({ fast, freshFix: freshFix(gps.fix, now) }));
+  const safety = effectiveSafety({ server: view?.safety, lost, fix: gps.fix, geo: boot.geo, now });
+  const inDanger = safety.forbidden || safety.geofence >= 2;
+
   const warned = useRef<string | null>(null);
-  const warnQuiet = sosLocal || (!!view?.sos && !view.sos.acked) || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2;
+  const warnQuiet = sosOpen || inDanger;
   useEffect(() => {
     if (warnKind && warned.current !== warnKind && !warnQuiet) cue("beep");
     warned.current = warnKind;
   }, [warnKind, warnQuiet]);
 
-  // Feedback: buzzer + vibration when entering danger; ding for new messages.
+  // Feedback: buzzer + vibration when entering danger.
   useEffect(() => {
-    if (!view) return;
-    const isDanger = view.safety.forbidden || view.safety.geofence >= 2;
-    if (isDanger && !danger.current) {
+    if (inDanger && !danger.current) {
       playBuzzer();
       vibrate([300, 150, 300]);
     }
-    danger.current = isDanger;
+    danger.current = inDanger;
+  }, [inDanger]);
 
+  // A ding for new messages.
+  useEffect(() => {
+    if (!view) return;
     for (const m of view.messages) {
       if (seenMsg.current.has(m.id)) continue;
       seenMsg.current.add(m.id);
-      setToast({ id: m.id, text: m.text, teacher: true });
+      setTeacherMsgs((unread) => addTeacherMessage(unread, m));
+      // The full-screen scanners and my code would hide it.
+      setScanning(false);
+      setCatching(false);
+      setShowCode(false);
       playDing();
       vibrate(200);
     }
@@ -620,31 +688,52 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     [me.playerId, me.token, sessionId, tickNow],
   );
 
-  // Server says acked → local "sent" state ends; the green receipt closes itself after 10 s.
-  const ackedId = view?.sos?.acked ? view.sos.id : null;
+  // The server's view has the last word: an open SOS is «sent»; an answered one ends the
+  // sending, and the green receipt closes itself after 10 s.
+  const viewSosId = view?.sos?.id ?? null;
+  const viewSosAcked = view?.sos?.acked ?? false;
+  const { confirm: confirmSos, reset: resetSos } = sos;
   useEffect(() => {
-    if (!ackedId) return;
-    const first = setTimeout(() => setSosLocal(false), 0);
-    const close = setTimeout(() => setSosDismissed(ackedId), 10_000);
-    return () => {
-      clearTimeout(first);
-      clearTimeout(close);
-    };
-  }, [ackedId]);
+    if (!viewSosId) return;
+    if (!viewSosAcked) confirmSos();
+    else if (viewSosId !== sosBefore) resetSos();
+  }, [viewSosId, viewSosAcked, sosBefore, confirmSos, resetSos]);
+  useEffect(() => {
+    if (!viewSosId || !viewSosAcked) return;
+    const close = setTimeout(() => setSosDismissed(viewSosId), 10_000);
+    return () => clearTimeout(close);
+  }, [viewSosId, viewSosAcked]);
 
-  async function sendSos() {
-    setSosLocal(true);
+  // Back after a reload in a running session: «Jeg er klar» has no tick, so the screen is
+  // fetched here, once, and while an SOS is open (the teacher's answer must show).
+  const inSession = boot.status !== "lobby";
+  const sosActive = sosNow !== null;
+  useEffect(() => {
+    if (ready || ended || kicked || (!inSession && !sosActive)) return;
+    let stopped = false;
+    const ask = () =>
+      api
+        .view(sessionId, { playerId: me.playerId, token: me.token })
+        .then((v) => {
+          if (!stopped) onStatusView(v);
+        })
+        .catch((e) => {
+          const code = e instanceof ApiError ? e.code : "";
+          if (code === "ended") onEnded();
+          else if (code === "kicked") onKicked();
+        });
+    void ask();
+    const iv = sosActive ? setInterval(ask, 4000) : null;
+    return () => {
+      stopped = true;
+      if (iv) clearInterval(iv);
+    };
+  }, [ready, ended, kicked, inSession, sosActive, sessionId, me.playerId, me.token, onStatusView, onEnded, onKicked]);
+
+  function sendSos() {
+    setSosBefore(view?.sos?.id ?? null);
     vibrate([100, 50, 100]);
-    const f = fixRef.current;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await api.sos(sessionId, { playerId: me.playerId, token: me.token, lat: f?.lat, lng: f?.lng });
-        void tickNow();
-        return;
-      } catch {
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
+    sos.fire();
   }
 
   const openScan = () => {
@@ -668,7 +757,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     setPrevPts(pts);
     if (pts > prevPts) setPtsBump(ptsBump + 1);
   }
-  const msgToast = useMemo(() => (toast ? { ...toast, label: toast.label ?? t.message } : null), [toast]);
+  const readTeacher = useCallback(() => setTeacherMsgs([]), []);
   const badgeToastView = useMemo(() => (badgeToast ? { ...badgeToast, label: t.newBadge } : null), [badgeToast]);
 
   if (kicked) return <Fullscreen tone="neutral" title={t.kicked} link />;
@@ -676,33 +765,54 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     return <Fullscreen tone="neutral" title={t.ended} body={t.endedBody} link />;
   }
 
+  /** «Jeg er klar»: must run from a tap (iOS asks for sound, GPS and motion). */
+  const startPlay = () => {
+    unlockAudio();
+    unlockVoice();
+    gps.start();
+    setReady(true);
+    setLastAnswerAt(Date.now());
+    // iOS asks for motion access only from a tap; a «no» just leaves the counter off.
+    void requestMotion().then(setStepsOn);
+  };
+
   if (!ready) {
     return (
       <ReadyScreen
         name={me.nickname}
+        safety={
+          status === "lobby" ? null : (
+            <ReadySafety
+              onSos={sendSos}
+              sos={sosNow}
+              sosFatal={sos.state.fatal}
+              onSosRetry={sos.retry}
+              onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
+              onStartGps={startPlay}
+              phone={boot.teacherPhone}
+              messages={teacherMsgs}
+              onMessagesOk={readTeacher}
+            />
+          )
+        }
         error={gps.error}
-        onReady={() => {
-          unlockAudio();
-          unlockVoice();
-          gps.start();
-          setReady(true);
-          // iOS asks for motion access only from a tap; a «no» just leaves the counter off.
-          void requestMotion().then(setStepsOn);
-        }}
+        onReady={startPlay}
       />
     );
   }
-  const sosOpen = sosLocal || (view?.sos && !view.sos.acked);
-  const sosAcked = !!view?.sos?.acked && view.sos.id !== sosDismissed;
+  const sosAcked = sosNow === "acked";
   // Location switched off after joining: the help covers the game, never the SOS (rule 4).
   if (gps.error === "denied" && deniedCovers(status, view !== null)) {
     return (
       <DeniedScreen
         onRetry={() => gps.start()}
         onSos={sendSos}
-        sos={sosAcked ? "acked" : sosOpen ? "sent" : null}
+        sos={sosNow}
+        sosFatal={sos.state.fatal}
+        onSosRetry={sos.retry}
         phone={boot.teacherPhone}
-        message={msgToast?.teacher ? msgToast : null}
+        messages={teacherMsgs}
+        onMessagesOk={readTeacher}
         onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
       />
     );
@@ -833,15 +943,15 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     title = view.gather.checked_in ? t.checkedIn : playlistDone ? t.done : t.gather;
     body = view.gather.checked_in ? undefined : view.gather.distance_m === null ? t.gatherNoGps : t.gatherBody(view.gather.distance_m);
   }
-  if (view && status !== "lobby") {
-    if (view.safety.geofence === 1) edge = true; // its own strip on the map
+  if (status !== "lobby") {
+    if (safety.geofence === 1) edge = true; // its own strip on the map
 
-    if (view.safety.geofence >= 2) {
+    if (safety.geofence >= 2) {
       tone = "outside";
       title = t.outside;
       body = t.outsideBody;
     }
-    if (view.safety.forbidden) {
+    if (safety.forbidden) {
       tone = "danger";
       title = t.forbidden;
       body = t.forbiddenBody;
@@ -861,7 +971,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const bestStreak = bestStreakS(view?.live ?? view?.stats);
   const showCompass = status === "live" && (mode === "posts" || (mode === "scoreo" && !soPast)) && !!nearest && !view?.claim && !safetyTone;
   // Where to go: out of danger first, then the assembly point, then the nearest post.
-  const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, !!view?.safety.forbidden) : null;
+  const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, safety.forbidden) : null;
   const toAssembly = gps.fix && !gpsLost && !safetyTone && ((status === "gathering" && view?.gather && !view.gather.checked_in) || (status === "live" && soPast && !so?.arrived))
     ? dirOf(gps.fix, boot.geo.assembly)
     : null;
@@ -880,6 +990,12 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert">
       <IconAlert size={28} className="flex-none" />
       {status === "gathering" ? t.gpsLostGather : t.gpsLost}
+    </p>
+  );
+  const contactAlert = lost && (
+    <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert" data-testid="no-contact">
+      <IconAlert size={28} className="flex-none" />
+      {t.noContact}
     </p>
   );
   const teamTone = tone === "team" && team ? { background: team.color, color: teamInk(team.color) } : undefined;
@@ -961,6 +1077,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           />
           <div className="pointer-events-none absolute inset-x-3 top-3 z-[6] flex max-h-[calc(100%-4.5rem)] flex-col gap-2 overflow-hidden [&>*]:pointer-events-auto">
             {gpsAlert}
+            {contactAlert}
             {edge && !safetyTone && (
               <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-2xl font-black text-on-accent" role="alert">
                 <IconAlert size={28} className="flex-none" />
@@ -1036,6 +1153,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "countdown" && round && (
           <Cover className={coverRole === "hunter" ? "bg-hunter text-white" : coverRole === "prey" ? "bg-prey text-white" : "bg-gold text-on-accent"}>
             {gpsAlert}
+            {contactAlert}
             <p className="text-2xl font-bold">{t.roundOf(round.idx + 1, round.count)}: {roundTitle(round)}</p>
             <p className="font-display my-auto text-center text-[15rem] font-black leading-[0.9] tabular-nums [@media(max-height:700px)]:text-[10rem]" data-testid="countdown">
               <span key={left} className="m-pop inline-block">{left}</span>
@@ -1047,6 +1165,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "pause" && (
           <Cover className="items-center bg-warn text-center text-on-accent">
             {gpsAlert}
+            {contactAlert}
             <div className="m-auto flex flex-col items-center gap-6">
               <svg width="140" height="140" viewBox="0 0 150 150" aria-hidden>
                 <path d="M30 10h30v130H30zM90 10h30v130H90z" fill="currentColor" />
@@ -1059,6 +1178,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "sitting" && (
           <Cover className="bg-ink text-txt">
             {gpsAlert}
+            {contactAlert}
             <IconPause size={64} />
             <h1 className="mt-auto text-6xl font-black leading-none" data-testid="play-title">{t.sitting}</h1>
             <p className="text-xl text-txt-dim">{t.sittingBody}</p>
@@ -1071,6 +1191,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "breather" && (
           <Cover className="bg-ink text-txt">
             {gpsAlert}
+            {contactAlert}
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-5xl font-black leading-none" data-testid="play-title">{t.breather}</h1>
               <span className="font-display text-5xl font-black leading-none tabular-nums text-gold" data-testid="clock">{formatClock(left)}</span>
@@ -1097,8 +1218,9 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
 
       {/* 3. One main action, then SOS, points and the teacher's number: always in the same place. */}
       <footer className="relative z-[15] flex flex-none flex-col gap-2.5 bg-ink px-3.5 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
+        <TeacherCard messages={teacherMsgs} onOk={readTeacher} />
         {way && (
-          <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={view?.safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
+          <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
         )}
         {zoneOut && zoneEdge && !safetyTone && <Way deg={zoneEdge.deg} title={t.zoneWay(zoneEdge.m)} sub={t.zoneHint} />}
         {showCompass && nearest && !zoneOut && (
@@ -1139,14 +1261,14 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           </button>
         )}
         {status === "live" && chrome.hotCold && (
-          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={!!sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
+          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || inDanger || teacherMsgs.length > 0} />
         )}
         {view?.power && chrome.powerBar && status === "live" && (
           <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
         )}
         {team && chrome.teamMsgBar && teamLive && status === "live" && <TeamMsgBar busy={msgBusy} onSend={(k) => void sendTeamMsg(k)} />}
         <div className="flex items-center justify-between gap-3">
-          <SosButton onFire={sendSos} disabled={!!sosOpen} />
+          <SosButton onFire={sendSos} disabled={sosOpen} />
           {view && status !== "lobby" && status !== "countdown" && (
             <div className="flex min-w-0 items-center gap-2.5">
               {showLiveRing(view.live, status) && <LiveRing live={view.live} tone={ringTone(view.live, status)} />}
@@ -1179,11 +1301,11 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       </footer>
 
-      <Toast toast={msgToast} />
-      <Toast toast={msgToast ? null : badgeToastView} />
+      <Toast toast={gameNews(toast, safetyTone)} />
+      <Toast toast={gameNews(toast ? null : badgeToastView, safetyTone)} />
 
       {/* Never over the SOS screen (safety beats game). */}
-      {flash && !sosOpen && !sosAcked && (
+      {flash && !sosOpen && !sosAcked && !safetyTone && (
         <div
           key={flash.id}
           className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center text-center ${
@@ -1205,7 +1327,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       )}
 
-      {view?.quiz && (status === "live" || status === "paused") && quizDone !== view.quiz.no && (
+      {/* The quiz card fills the screen: a message from the teacher goes first. */}
+      {view?.quiz && !teacherMsgs.length && (status === "live" || status === "paused") && quizDone !== view.quiz.no && (
         <QuizCard
           key={view.quiz.no}
           quiz={view.quiz}
@@ -1250,7 +1373,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </button>
       )}
 
-      {(sosOpen || sosAcked) && <SosOverlay acked={sosAcked} phone={boot.teacherPhone} onOk={() => view?.sos && setSosDismissed(view.sos.id)} />}
+      {sosNow && <SosOverlay screen={sosNow} fatal={sos.state.fatal} phone={boot.teacherPhone} onOk={() => view?.sos && setSosDismissed(view.sos.id)} onRetry={sos.retry} />}
     </div>
   );
 }
@@ -1570,7 +1693,7 @@ const NO_PLINGS: { pos: { lat: number; lng: number }; r_m: number }[] = [];
 
 const RULE_ICONS: Icon[] = [IconEye, IconShape, IconBan];
 
-function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => void; error: string | null }) {
+function ReadyScreen({ name, onReady, error, safety }: { name: string; onReady: () => void; error: string | null; safety: ReactNode }) {
   return (
     <main className="theme-dark mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="m-stagger flex flex-1 flex-col justify-center">
@@ -1610,6 +1733,7 @@ function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => vo
       <Button size="xl" className="m-rise-in mt-3 w-full py-5" onClick={onReady} data-testid="ready">
         {t.ready}
       </Button>
+      {safety}
     </main>
   );
 }

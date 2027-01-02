@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PowerView } from "@/lib/client/api";
-import { hasEventsOn, playChrome, sessionTotals } from "@/lib/client/playChrome";
+import { gameNews, hasEventsOn, playChrome, sessionTotals } from "@/lib/client/playChrome";
 
 const base = { mode: "posts", variant: null, teamRound: false, hasEvents: false };
 const noPower: PowerView = { inv: [], radar_until: null, turbo_until: null, decoy_until: null };
@@ -51,5 +51,13 @@ describe("sessionTotals", () => {
   });
   it("is zero without stats", () => {
     expect(sessionTotals(null)).toEqual({ distance_m: 0, active_s: 0, posts: 0, badges: [] });
+  });
+});
+
+describe("game news under a safety tone", () => {
+  it("is held back, and shown again when the danger is over", () => {
+    const toast = { id: 1, text: "Gyllen post!" };
+    expect(gameNews(toast, true)).toBeNull();
+    expect(gameNews(toast, false)).toBe(toast);
   });
 });
