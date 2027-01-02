@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 import { LocationHelp } from "@/lib/client/LocationHelp";
 import { cx } from "@/lib/client/ui";
@@ -13,6 +13,8 @@ import { TeacherCard } from "./TeacherCard";
 
 const t = no.play;
 const SOS_HOLD_MS = 1500;
+/** Holding must not scroll, zoom, select text or open the iOS callout: any of them cancels the hold. */
+const HOLD_STYLE: CSSProperties = { touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" };
 
 export function SosButton({ onFire, disabled }: { onFire: () => void; disabled: boolean }) {
   const [holding, setHolding] = useState(false);
@@ -28,6 +30,7 @@ export function SosButton({ onFire, disabled }: { onFire: () => void; disabled: 
       disabled={disabled}
       aria-label={t.sosHold}
       className="relative h-16 w-24 flex-none overflow-hidden rounded-xl bg-danger text-white select-none disabled:opacity-60"
+      style={HOLD_STYLE}
       onPointerDown={(e) => {
         e.preventDefault();
         setHolding(true);
