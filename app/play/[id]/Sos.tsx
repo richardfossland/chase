@@ -138,3 +138,40 @@ export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone,
     </div>
   );
 }
+
+/**
+ * SOS and «Ring lærer» at the bottom of «Jeg er klar» when the session is already
+ * running (the page was reloaded mid-round): rule 4, before anything else is tapped.
+ */
+export function ReadySafety({ onSos, sos, sosFatal, onSosRetry, onSosOk, phone, messages, onMessagesOk }: {
+  onSos: () => void;
+  sos: SosScreen;
+  sosFatal?: boolean;
+  onSosRetry: () => void;
+  onSosOk: () => void;
+  phone?: string | null;
+  messages: TeacherMessage[];
+  onMessagesOk: () => void;
+}) {
+  return (
+    <>
+      <div className="sticky bottom-0 mt-4 flex flex-col gap-2.5 bg-ink py-2" data-testid="ready-safety">
+        <TeacherCard messages={messages} onOk={onMessagesOk} />
+        <div className="flex items-center justify-between gap-3">
+          <SosButton onFire={onSos} disabled={sos !== null && sos !== "acked"} />
+          {phone && (
+            <a href={`tel:${phone}`} aria-label={t.callTeacherLabel} className="ui-press font-display flex h-16 flex-1 items-center justify-center gap-2.5 rounded-xl bg-ink-2 text-xl font-bold">
+              <IconPhone size={26} />
+              {t.callTeacher}
+            </a>
+          )}
+        </div>
+      </div>
+      {sos && (
+        <div className="fixed inset-0 z-30">
+          <SosOverlay screen={sos} fatal={sosFatal} phone={phone} onOk={onSosOk} onRetry={onSosRetry} />
+        </div>
+      )}
+    </>
+  );
+}

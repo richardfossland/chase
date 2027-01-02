@@ -20,7 +20,7 @@ import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMess
 import { bootFailure, bootRetryMs } from "@/lib/client/boot";
 import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
-import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
+import { DeniedScreen, ReadySafety, SosButton, SosOverlay } from "./Sos";
 import { useLiveTick } from "./useLiveTick";
 import { no } from "@/lib/locale/no";
 import { bearing, haversine, wayOut } from "@/lib/geo";
@@ -704,6 +704,32 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     return () => clearTimeout(close);
   }, [viewSosId, viewSosAcked]);
 
+  // Back after a reload in a running session: «Jeg er klar» has no tick, so the screen is
+  // fetched here, once, and while an SOS is open (the teacher's answer must show).
+  const inSession = boot.status !== "lobby";
+  const sosActive = sosNow !== null;
+  useEffect(() => {
+    if (ready || ended || kicked || (!inSession && !sosActive)) return;
+    let stopped = false;
+    const ask = () =>
+      api
+        .view(sessionId, { playerId: me.playerId, token: me.token })
+        .then((v) => {
+          if (!stopped) onStatusView(v);
+        })
+        .catch((e) => {
+          const code = e instanceof ApiError ? e.code : "";
+          if (code === "ended") onEnded();
+          else if (code === "kicked") onKicked();
+        });
+    void ask();
+    const iv = sosActive ? setInterval(ask, 4000) : null;
+    return () => {
+      stopped = true;
+      if (iv) clearInterval(iv);
+    };
+  }, [ready, ended, kicked, inSession, sosActive, sessionId, me.playerId, me.token, onStatusView, onEnded, onKicked]);
+
   function sendSos() {
     setSosBefore(view?.sos?.id ?? null);
     vibrate([100, 50, 100]);
@@ -743,6 +769,20 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     return (
       <ReadyScreen
         name={me.nickname}
+        safety={
+          status === "lobby" ? null : (
+            <ReadySafety
+              onSos={sendSos}
+              sos={sosNow}
+              sosFatal={sos.state.fatal}
+              onSosRetry={sos.retry}
+              onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
+              phone={boot.teacherPhone}
+              messages={teacherMsgs}
+              onMessagesOk={readTeacher}
+            />
+          )
+        }
         error={gps.error}
         onReady={() => {
           unlockAudio();
@@ -1649,7 +1689,7 @@ const NO_PLINGS: { pos: { lat: number; lng: number }; r_m: number }[] = [];
 
 const RULE_ICONS: Icon[] = [IconEye, IconShape, IconBan];
 
-function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => void; error: string | null }) {
+function ReadyScreen({ name, onReady, error, safety }: { name: string; onReady: () => void; error: string | null; safety: ReactNode }) {
   return (
     <main className="theme-dark mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="m-stagger flex flex-1 flex-col justify-center">
@@ -1689,6 +1729,7 @@ function ReadyScreen({ name, onReady, error }: { name: string; onReady: () => vo
       <Button size="xl" className="m-rise-in mt-3 w-full py-5" onClick={onReady} data-testid="ready">
         {t.ready}
       </Button>
+      {safety}
     </main>
   );
 }
