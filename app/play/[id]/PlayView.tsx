@@ -16,6 +16,7 @@ import { useDeviceGps, useSimGps, useWakeLock, vibrate, type Fix, type GpsState,
 import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
+import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
 import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
 import { useLiveTick } from "./useLiveTick";
@@ -159,6 +160,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const [quizBusy, setQuizBusy] = useState(false);
   const [quizDone, setQuizDone] = useState<number | null>(null);
   const [offsetMs, setOffsetMs] = useState(0); // server − client clock (rule 6: server time is the truth)
+  /** When the server last answered this phone (from «Jeg er klar»). */
+  const [lastAnswerAt, setLastAnswerAt] = useState<number | null>(null);
 
   const fixRef = useRef<Fix | null>(null);
   const seenMsg = useRef<Set<number>>(new Set());
@@ -346,6 +349,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const onView = useCallback(
     (v: TickView) => {
       setOffsetMs(Date.parse(v.server_now) - Date.now());
+      setLastAnswerAt(Date.now());
       setView(v);
       react(v);
       if (v.status === "ended") setEnded(true);
@@ -354,6 +358,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   );
   const onStatusView = useCallback(
     (v: TickView) => {
+      setLastAnswerAt(Date.now());
       const merged = mergeStatusView(prev.current, v);
       if (merged) onView(merged);
     },
@@ -402,6 +407,8 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
       unlockAudio();
+      // Just back: give the first answer a few seconds before saying there is no contact.
+      setLastAnswerAt((at) => at === null ? at : Math.max(at, Date.now() - 2000));
       setTimeout(() => void tickNow(), 1500);
     };
     document.addEventListener("visibilitychange", onVis);
@@ -439,23 +446,30 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     role: view?.role,
     hidePending: view?.tag?.variant === "hide" && view.tag.hide?.released === false,
   });
+  // Without contact the phone warns from its own position (rule 4).
+  const lost = ready && contactLost(lastAnswerAt, now, contactLimitMs({ fast, freshFix: freshFix(gps.fix, now) }));
+  const safety = effectiveSafety({ server: view?.safety, lost, fix: gps.fix, geo: boot.geo, now });
+  const inDanger = safety.forbidden || safety.geofence >= 2;
+
   const warned = useRef<string | null>(null);
-  const warnQuiet = sosOpen || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2;
+  const warnQuiet = sosOpen || inDanger;
   useEffect(() => {
     if (warnKind && warned.current !== warnKind && !warnQuiet) cue("beep");
     warned.current = warnKind;
   }, [warnKind, warnQuiet]);
 
-  // Feedback: buzzer + vibration when entering danger; ding for new messages.
+  // Feedback: buzzer + vibration when entering danger.
   useEffect(() => {
-    if (!view) return;
-    const isDanger = view.safety.forbidden || view.safety.geofence >= 2;
-    if (isDanger && !danger.current) {
+    if (inDanger && !danger.current) {
       playBuzzer();
       vibrate([300, 150, 300]);
     }
-    danger.current = isDanger;
+    danger.current = inDanger;
+  }, [inDanger]);
 
+  // A ding for new messages.
+  useEffect(() => {
+    if (!view) return;
     for (const m of view.messages) {
       if (seenMsg.current.has(m.id)) continue;
       seenMsg.current.add(m.id);
@@ -697,6 +711,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           unlockVoice();
           gps.start();
           setReady(true);
+          setLastAnswerAt(Date.now());
           // iOS asks for motion access only from a tap; a «no» just leaves the counter off.
           void requestMotion().then(setStepsOn);
         }}
@@ -845,15 +860,15 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     title = view.gather.checked_in ? t.checkedIn : playlistDone ? t.done : t.gather;
     body = view.gather.checked_in ? undefined : view.gather.distance_m === null ? t.gatherNoGps : t.gatherBody(view.gather.distance_m);
   }
-  if (view && status !== "lobby") {
-    if (view.safety.geofence === 1) edge = true; // its own strip on the map
+  if (status !== "lobby") {
+    if (safety.geofence === 1) edge = true; // its own strip on the map
 
-    if (view.safety.geofence >= 2) {
+    if (safety.geofence >= 2) {
       tone = "outside";
       title = t.outside;
       body = t.outsideBody;
     }
-    if (view.safety.forbidden) {
+    if (safety.forbidden) {
       tone = "danger";
       title = t.forbidden;
       body = t.forbiddenBody;
@@ -873,7 +888,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
   const bestStreak = bestStreakS(view?.live ?? view?.stats);
   const showCompass = status === "live" && (mode === "posts" || (mode === "scoreo" && !soPast)) && !!nearest && !view?.claim && !safetyTone;
   // Where to go: out of danger first, then the assembly point, then the nearest post.
-  const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, !!view?.safety.forbidden) : null;
+  const way = safetyTone && gps.fix ? wayOut([gps.fix.lng, gps.fix.lat], boot.geo, safety.forbidden) : null;
   const toAssembly = gps.fix && !gpsLost && !safetyTone && ((status === "gathering" && view?.gather && !view.gather.checked_in) || (status === "live" && soPast && !so?.arrived))
     ? dirOf(gps.fix, boot.geo.assembly)
     : null;
@@ -892,6 +907,12 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert">
       <IconAlert size={28} className="flex-none" />
       {status === "gathering" ? t.gpsLostGather : t.gpsLost}
+    </p>
+  );
+  const contactAlert = lost && (
+    <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-xl font-black leading-tight text-on-accent" role="alert" data-testid="no-contact">
+      <IconAlert size={28} className="flex-none" />
+      {t.noContact}
     </p>
   );
   const teamTone = tone === "team" && team ? { background: team.color, color: teamInk(team.color) } : undefined;
@@ -973,6 +994,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           />
           <div className="pointer-events-none absolute inset-x-3 top-3 z-[6] flex max-h-[calc(100%-4.5rem)] flex-col gap-2 overflow-hidden [&>*]:pointer-events-auto">
             {gpsAlert}
+            {contactAlert}
             {edge && !safetyTone && (
               <p className="flex items-center gap-3 rounded-xl bg-warn px-4 py-3 text-2xl font-black text-on-accent" role="alert">
                 <IconAlert size={28} className="flex-none" />
@@ -1048,6 +1070,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "countdown" && round && (
           <Cover className={coverRole === "hunter" ? "bg-hunter text-white" : coverRole === "prey" ? "bg-prey text-white" : "bg-gold text-on-accent"}>
             {gpsAlert}
+            {contactAlert}
             <p className="text-2xl font-bold">{t.roundOf(round.idx + 1, round.count)}: {roundTitle(round)}</p>
             <p className="font-display my-auto text-center text-[15rem] font-black leading-[0.9] tabular-nums [@media(max-height:700px)]:text-[10rem]" data-testid="countdown">
               <span key={left} className="m-pop inline-block">{left}</span>
@@ -1059,6 +1082,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "pause" && (
           <Cover className="items-center bg-warn text-center text-on-accent">
             {gpsAlert}
+            {contactAlert}
             <div className="m-auto flex flex-col items-center gap-6">
               <svg width="140" height="140" viewBox="0 0 150 150" aria-hidden>
                 <path d="M30 10h30v130H30zM90 10h30v130H90z" fill="currentColor" />
@@ -1071,6 +1095,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "sitting" && (
           <Cover className="bg-ink text-txt">
             {gpsAlert}
+            {contactAlert}
             <IconPause size={64} />
             <h1 className="mt-auto text-6xl font-black leading-none" data-testid="play-title">{t.sitting}</h1>
             <p className="text-xl text-txt-dim">{t.sittingBody}</p>
@@ -1083,6 +1108,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         {cover === "breather" && (
           <Cover className="bg-ink text-txt">
             {gpsAlert}
+            {contactAlert}
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-5xl font-black leading-none" data-testid="play-title">{t.breather}</h1>
               <span className="font-display text-5xl font-black leading-none tabular-nums text-gold" data-testid="clock">{formatClock(left)}</span>
@@ -1110,7 +1136,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
       {/* 3. One main action, then SOS, points and the teacher's number: always in the same place. */}
       <footer className="relative z-[15] flex flex-none flex-col gap-2.5 bg-ink px-3.5 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))]">
         {way && (
-          <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={view?.safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
+          <Way deg={way.deg} title={t.wayOut(way.m, t.dirs[Math.round(way.deg / 45) % 8])} sub={safety.forbidden ? t.wayOutHint : t.wayBackHint} testId="way-out" />
         )}
         {zoneOut && zoneEdge && !safetyTone && <Way deg={zoneEdge.deg} title={t.zoneWay(zoneEdge.m)} sub={t.zoneHint} />}
         {showCompass && nearest && !zoneOut && (
@@ -1151,7 +1177,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           </button>
         )}
         {status === "live" && chrome.hotCold && (
-          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || !!view?.safety.forbidden || (view?.safety.geofence ?? 0) >= 2} />
+          <HotColdBar sessionId={sessionId} playerId={me.playerId} token={me.token} mode={round?.mode} variant={round?.variant ?? tag?.variant ?? null} releaseAt={round?.hide?.release_at ?? tag?.hide?.release_at ?? null} offsetMs={offsetMs} role={role} now={now} safetyActive={sosOpen || sosAcked || gpsLost || zoneOut || inDanger} />
         )}
         {view?.power && chrome.powerBar && status === "live" && (
           <PowerBar power={view.power} round={round} role={role} offsetMs={offsetMs} now={now} busy={puBusy} onUse={(k) => void firePowerup(k)} />
