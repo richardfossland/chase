@@ -473,7 +473,7 @@ begin
   select * into fresh from pg_temp.setup('purge-fresh');
   perform chase.tick(old.player_id, old.tok, 59.91045, 10.7509, 5);
   perform chase.tick(fresh.player_id, fresh.tok, 59.91045, 10.7509, 5);
-  update chase.sessions set created_at = now() - interval '5 hours' where id = old.session_id;
+  perform pg_temp.age(old.session_id, 5 * 3600);   -- 0027: counted from the first round
   perform chase.end_session(done.session_id, done.host, true);
   update chase.sessions set ended_at = now() - interval '25 hours' where id = done.session_id;
 

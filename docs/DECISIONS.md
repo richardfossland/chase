@@ -836,3 +836,14 @@ Tester: `test/live-urgent.test.ts` (terskler, eskalering, wire-format) og `test/
 - Beskjeder fra læreren står til eleven trykker OK.
 
 Ingen endringer i database eller API.
+
+## ADR-046 — Forlatte økter, klientklokka ved «Fortsett» og beskjedvinduet (2027-01-02)
+
+**Funn:** (1) Økter ble avsluttet 4 t etter `created_at`, også midt i en time. (2) `resume_player` beholdt `last_client_ts`, så en ny enhet med klokke bak fikk posisjonene avvist som `stale`. (3) Beskjeder fra læreren ble bare levert i 120 s.
+
+**Beslutning:**
+- **0027:** startede økter avsluttes 4 t etter første rundestart. Aldri startede: 4 t etter at første elev ble med, og senest 24 t etter opprettelsen. Siste tick brukes ikke, ellers kunne en glemt telefon holde økta i live. Slettingen er ellers uendret; lengste levetid for en uavsluttet økt går fra 4 t til ca. 28 t, og uten elever i lobbyen ligger lærerens telefonnummer i inntil 24 t. Personvernteksten er oppdatert.
+- **0028:** «Fortsett» nullstiller `last_client_ts`.
+- **0029:** `message_window_s` 120 → 600. Telefonen lagrer id-ene eleven har trykket OK på, så de ikke kommer tilbake ved omlasting.
+
+**Kjent begrensning:** omlasting uten «Fortsett» nullstiller ikke klientklokka. En klokke som stilles tilbake på samme enhet, gir fortsatt `stale` til den har tatt igjen. En elev som blir med sent, får beskjedene fra de siste 10 minuttene.

@@ -311,7 +311,7 @@ Fysiske oppdrag gjøres der eleven er, aldri som en betingelse for å slippe str
 - Ingen posisjonshistorikk lagres noen gang. Distanse og utforskerruter oppdateres inkrementelt.
 - `end_session()`-RPC-en sletter posisjoner, nullstiller alarmposisjoner og telefonnummer, og skriver sammendraget i én transaksjon.
 - **pg_cron** hvert 15. minutt fungerer som sikkerhetsnett:
-  - avslutter og renser økter som har vært live eller i lobby i over 4 t,
+  - avslutter og renser økter 4 t etter første rundestart; aldri startede 4 t etter at første elev ble med, senest 24 t etter opprettelsen (ADR-046),
   - sletter spillerdata for økter avsluttet for over 24 t siden.
 - Posisjoner sendes aldri i URL-er eller query-strenger, og logges ikke. API-ruter logger aldri forespørselskropper.
 - Realtime-kanaler bærer **aldri** rå posisjoner. Posisjoner hentes via autentiserte API-kall som filtreres per rolle (§ 9.3).
