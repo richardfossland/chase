@@ -25,7 +25,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="no" className={`${body.variable} ${head.variable}`}>
+    <html lang="nb" className={`${body.variable} ${head.variable}`}>
       <body>
         <ErrorReporter />
         {children}

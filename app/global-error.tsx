@@ -7,7 +7,7 @@ import { useReportBoundaryError } from "@/lib/client/ErrorReporter";
 export default function GlobalError({ error, reset }: { error: Error; reset: () => void }) {
   useReportBoundaryError(error);
   return (
-    <html lang="no">
+    <html lang="nb">
       <body
         style={{
           margin: 0,
