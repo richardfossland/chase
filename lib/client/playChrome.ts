@@ -65,3 +65,12 @@ export function sessionTotals(stats: TickView["stats"] | null | undefined): Sess
     badges: stats?.badges ?? [],
   };
 }
+
+/**
+ * Game toasts and full-screen flashes are held back while a safety tone (forbidden or
+ * outside) is on: they would cover the warning (rule 4). Messages from the teacher are
+ * not game news and are shown in their own card.
+ */
+export function gameNews<T>(item: T | null, safetyTone: boolean): T | null {
+  return safetyTone ? null : item;
+}

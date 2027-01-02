@@ -41,7 +41,7 @@ import { QuizCard } from "./QuizCard";
 import { useTurn } from "./useTurn";
 import { useSos } from "./useSos";
 import { TeacherCard } from "./TeacherCard";
-import { hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
+import { gameNews, hasEventsOn, playChrome, sessionTotals, type SessionTotals } from "@/lib/client/playChrome";
 import {
   bestStreakS, hunterAlert, liveWarning, multLabel, newFlashPosts, revealedForMap, ringFraction, ringTone,
   sendAway, shouldSendAway, showLiveRing, soonestFlash, warnLeftS, type RingTone,
@@ -1297,11 +1297,11 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
         </div>
       </footer>
 
-      <Toast toast={toast} />
-      <Toast toast={toast ? null : badgeToastView} />
+      <Toast toast={gameNews(toast, safetyTone)} />
+      <Toast toast={gameNews(toast ? null : badgeToastView, safetyTone)} />
 
       {/* Never over the SOS screen (safety beats game). */}
-      {flash && !sosOpen && !sosAcked && (
+      {flash && !sosOpen && !sosAcked && !safetyTone && (
         <div
           key={flash.id}
           className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center text-center ${
