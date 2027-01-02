@@ -19,8 +19,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
-    "barcode-detector": "3.2.3",
-    "maplibre-gl": "^6.18.0",
+    "barcode-detector": "3.2.6",
+    "maplibre-gl": "^6.23.1",
     "next": "16.4.6",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
