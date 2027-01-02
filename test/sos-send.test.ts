@@ -199,6 +199,7 @@ describe("sosScreen", () => {
   });
   it("never answers a new press with an old receipt", () => {
     expect(sosScreen({ local: "sending", view: { id: "a", acked: true }, dismissed: null, before: "a" })).toBe("sending");
+    expect(sosScreen({ local: "sent", view: { id: "a", acked: true }, dismissed: null, before: "a" })).toBe("sent");
     // A receipt for an alarm that was not there before the press: ours got through.
     expect(sosScreen({ local: "failed", view: { id: "b", acked: true }, dismissed: null, before: "a" })).toBe("acked");
   });

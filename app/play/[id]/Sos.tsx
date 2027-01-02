@@ -62,13 +62,15 @@ export function SosButton({ onFire, disabled }: { onFire: () => void; disabled: 
  * Full screen after SOS: «Sender …» until the server has the alarm, then «Læreren er
  * varslet», or «Fikk ikke sendt» with the teacher's number; last the teacher's receipt.
  */
-export function SosOverlay({ screen, fatal = false, phone, onOk, onRetry }: {
+export function SosOverlay({ screen, fatal = false, phone, onOk, onRetry, onStartGps }: {
   screen: Exclude<SosScreen, null>;
   /** The server refuses this phone: no automatic attempts any more. */
   fatal?: boolean;
   phone?: string | null;
   onOk: () => void;
   onRetry: () => void;
+  /** Before «Jeg er klar»: the red screen must not keep the GPS from being started. */
+  onStartGps?: () => void;
 }) {
   const acked = screen === "acked";
   const failed = screen === "failed";
@@ -96,6 +98,11 @@ export function SosOverlay({ screen, fatal = false, phone, onOk, onRetry }: {
       {failed && (
         <button type="button" className="min-h-16 w-full max-w-sm rounded-xl border-2 border-white px-8 text-2xl font-black" onClick={onRetry} data-testid="sos-retry">
           {t.sosRetry}
+        </button>
+      )}
+      {onStartGps && !acked && (
+        <button type="button" className="min-h-14 w-full max-w-sm rounded-xl border-2 border-white px-8 text-xl font-black" onClick={onStartGps} data-testid="sos-start-gps">
+          {t.sosStartGps}
         </button>
       )}
       {acked && (
@@ -146,12 +153,14 @@ export function DeniedScreen({ onRetry, onSos, sos, sosFatal, onSosRetry, phone,
  * SOS and «Ring lærer» at the bottom of «Jeg er klar» when the session is already
  * running (the page was reloaded mid-round): rule 4, before anything else is tapped.
  */
-export function ReadySafety({ onSos, sos, sosFatal, onSosRetry, onSosOk, phone, messages, onMessagesOk }: {
+export function ReadySafety({ onSos, sos, sosFatal, onSosRetry, onSosOk, onStartGps, phone, messages, onMessagesOk }: {
   onSos: () => void;
   sos: SosScreen;
   sosFatal?: boolean;
   onSosRetry: () => void;
   onSosOk: () => void;
+  /** The same as «Jeg er klar»: the SOS goes on, and the teacher gets the position. */
+  onStartGps: () => void;
   phone?: string | null;
   messages: TeacherMessage[];
   onMessagesOk: () => void;
@@ -172,7 +181,7 @@ export function ReadySafety({ onSos, sos, sosFatal, onSosRetry, onSosOk, phone, 
       </div>
       {sos && (
         <div className="fixed inset-0 z-30">
-          <SosOverlay screen={sos} fatal={sosFatal} phone={phone} onOk={onSosOk} onRetry={onSosRetry} />
+          <SosOverlay screen={sos} fatal={sosFatal} phone={phone} onOk={onSosOk} onRetry={onSosRetry} onStartGps={onStartGps} />
         </div>
       )}
     </>

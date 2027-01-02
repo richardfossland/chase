@@ -765,6 +765,17 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
     return <Fullscreen tone="neutral" title={t.ended} body={t.endedBody} link />;
   }
 
+  /** «Jeg er klar»: must run from a tap (iOS asks for sound, GPS and motion). */
+  const startPlay = () => {
+    unlockAudio();
+    unlockVoice();
+    gps.start();
+    setReady(true);
+    setLastAnswerAt(Date.now());
+    // iOS asks for motion access only from a tap; a «no» just leaves the counter off.
+    void requestMotion().then(setStepsOn);
+  };
+
   if (!ready) {
     return (
       <ReadyScreen
@@ -777,6 +788,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
               sosFatal={sos.state.fatal}
               onSosRetry={sos.retry}
               onSosOk={() => view?.sos && setSosDismissed(view.sos.id)}
+              onStartGps={startPlay}
               phone={boot.teacherPhone}
               messages={teacherMsgs}
               onMessagesOk={readTeacher}
@@ -784,15 +796,7 @@ function Game({ me, boot, gps, sim }: { me: StoredPlayer; boot: PlayerBootstrap;
           )
         }
         error={gps.error}
-        onReady={() => {
-          unlockAudio();
-          unlockVoice();
-          gps.start();
-          setReady(true);
-          setLastAnswerAt(Date.now());
-          // iOS asks for motion access only from a tap; a «no» just leaves the counter off.
-          void requestMotion().then(setStepsOn);
-        }}
+        onReady={startPlay}
       />
     );
   }

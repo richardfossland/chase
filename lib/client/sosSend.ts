@@ -180,8 +180,8 @@ export function sosScreen(o: {
   before: string | null;
 }): SosScreen {
   const { local, view, dismissed, before } = o;
-  const pressing = local === "sending" || local === "failed";
+  const pressed = local !== "idle";
   if (view && !view.acked) return "sent";
-  if (view && view.id !== dismissed && !(pressing && view.id === before)) return "acked";
+  if (view && view.id !== dismissed && !(pressed && view.id === before)) return "acked";
   return local === "idle" ? null : local;
 }

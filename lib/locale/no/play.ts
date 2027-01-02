@@ -66,6 +66,7 @@ export const play = {
     sosShout: "Rop på hjelp.",
     sosStillTrying: "Mobilen prøver igjen av seg selv.",
     sosRetry: "Prøv igjen",
+    sosStartGps: "Del posisjonen min",
     sosAcked: "Læreren har sett det",
     sosOk: "OK",
     callTeacher: "Ring lærer",
