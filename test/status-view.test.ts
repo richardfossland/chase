@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TickView } from "@/lib/client/api";
-import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
+import { deniedCovers, mergeStatusView, statusWaitMs } from "@/lib/client/statusView";
 
 const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 12, 0, s)).toISOString();
 const view = (o: Partial<TickView>): TickView => ({ server_now: at(10), status: "live", round_idx: 0, claim: null, ...o }) as TickView;
@@ -44,5 +44,21 @@ describe("deniedCovers", () => {
   it("lets a pupil without GPS permission see the stopped class, nothing else", () => {
     expect((["lobby", "countdown", "live", "paused", "breather", "gathering", "ceremony"] as const).filter((s) => !deniedCovers(s, true))).toEqual(["paused", "breather", "gathering", "ceremony"]);
     expect(deniedCovers("gathering", false)).toBe(true);
+  });
+});
+
+describe("statusWaitMs", () => {
+  const at = (o: { now: number; poll: boolean; fast?: boolean }) => statusWaitMs({ lastAt: 10_000, fast: true, ...o });
+  it("lets the regular request in a fast phase wait 6 s", () => {
+    expect(at({ now: 14_000, poll: true })).toBeGreaterThan(0);
+    expect(at({ now: 15_900, poll: true })).toBe(0); // the 2 s timer fired a little early
+  });
+  it("answers a hint after the short gap", () => {
+    expect(at({ now: 12_000, poll: false })).toBe(1000);
+    expect(at({ now: 13_000, poll: false })).toBe(0);
+  });
+  it("keeps the slow phases as they were and asks at once the first time", () => {
+    expect(at({ now: 20_000, poll: true, fast: false })).toBe(0);
+    expect(statusWaitMs({ now: 0, lastAt: null, poll: true, fast: true })).toBe(0);
   });
 });

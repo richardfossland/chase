@@ -8,6 +8,20 @@ import type { SessionStatus, TickView } from "@/lib/client/api";
 
 /** Shortest time between two status requests (hints and intervals share it). */
 export const STATUS_GAP_MS = 3000;
+/** The regular request in a fast phase: nothing asked for it, so it can wait longer. */
+export const STATUS_POLL_MS = 6000;
+/** Timers fire a little early or late; a poll this close to due is due. */
+const POLL_SLACK_MS = 250;
+
+/**
+ * How long a status request must wait (0 = ask now). `poll` is the interval; anything
+ * else (a hint, something the pupil just did, a new phase) only keeps the short gap.
+ */
+export function statusWaitMs(o: { now: number; lastAt: number | null; poll: boolean; fast: boolean }): number {
+  if (o.lastAt === null) return 0;
+  const gap = o.poll && o.fast ? STATUS_POLL_MS - POLL_SLACK_MS : STATUS_GAP_MS;
+  return Math.max(0, o.lastAt + gap - o.now);
+}
 
 const inPlay = (s: SessionStatus) => s === "live" || s === "paused";
 

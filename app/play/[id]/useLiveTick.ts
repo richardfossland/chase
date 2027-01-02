@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { ApiError, api, type TickView } from "@/lib/client/api";
 import type { Fix } from "@/lib/client/gps";
 import { LiveSocket, MIN_FIX_GAP_MS, fixDelayMs } from "@/lib/client/live";
-import { STATUS_GAP_MS } from "@/lib/client/statusView";
+import { statusWaitMs } from "@/lib/client/statusView";
 import { useChannel } from "@/lib/client/useChannel";
 import { SafetyLedger } from "@/lib/client/safetyLedger";
 import { CLOSE, type ServerMsg } from "@/lib/live/protocol";
@@ -74,10 +74,11 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
 
   const fresh = useCallback(() => !!fixRef.current && Date.now() - fixRef.current.at <= STALE_FIX_MS, [fixRef]);
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (poll: boolean) => {
     if (statusBusy.current || statusLater.current) return;
-    const wait = statusAt.current === null ? 0 : statusAt.current + STATUS_GAP_MS - Date.now();
+    const wait = statusWaitMs({ now: Date.now(), lastAt: statusAt.current, poll, fast: cb.current.fast });
     if (wait > 0) {
+      if (poll) return; // the next interval asks
       // A hint right after a request must not be lost: ask again at the earliest allowed moment.
       statusLater.current = setTimeout(() => {
         statusLater.current = null;
@@ -177,9 +178,10 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
     return ok;
   }, [fixRef, takeSteps, ledger]);
 
-  const tickNow = useCallback(() => {
+  /** `poll` = the regular interval, not a hint or something the pupil did. */
+  const tickNow = useCallback((poll = false) => {
     if (!fresh()) {
-      void fetchStatus();
+      void fetchStatus(poll);
       return;
     }
     if (wsSend()) return;
@@ -233,8 +235,8 @@ export function useLiveTick(o: LiveTickOpts): { tickNow: () => void } {
 
   useEffect(() => {
     if (!ready || ended || kicked) return;
-    const first = setTimeout(tickNow, 0);
-    const iv = setInterval(tickNow, fast ? FAST_MS : SLOW_MS);
+    const first = setTimeout(() => tickNow(), 0);
+    const iv = setInterval(() => tickNow(true), fast ? FAST_MS : SLOW_MS);
     return () => {
       clearTimeout(first);
       clearInterval(iv);
