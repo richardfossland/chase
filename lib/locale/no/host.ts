@@ -55,6 +55,7 @@ export const host = {
     },
     tabs: { join: "Bli med", map: "Kart", players: "Elever", control: "Styr" },
     pausedHint: "Alle mobiler viser «Stå stille og hør etter».",
+    silent: (s: number) => `Ingen kontakt i ${s} s`,
     gatherHint: "Elever ved Møteplassen hakes av selv.",
     gatherShort: "Samle",
     needsYou: "Trenger deg nå",

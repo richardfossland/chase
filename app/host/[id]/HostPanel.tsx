@@ -10,6 +10,7 @@ import { planHasEvents, planHasTeamRound } from "@/lib/client/hostPlan";
 import { identity } from "@/lib/client/identity";
 import { QRCode } from "@/lib/client/QRCode";
 import { useWakeLock } from "@/lib/client/gps";
+import { hostSilentS, hostWarning } from "@/lib/client/live";
 import { unlockAudio, watchAudio } from "@/lib/client/sound";
 import { buttonClass, Chip, cx, Sheet, useCountUp } from "@/lib/client/ui";
 import { RoleMark } from "@/lib/client/ui/brand";
@@ -140,6 +141,23 @@ export default function HostPanel({ sessionId }: { sessionId: string }) {
   return <Panel hs={hs as HostSession & { snap: Snapshot; geo: NonNullable<HostSession["geo"]> }} />;
 }
 
+/** The teacher must know when the map and the alarms on it are old. */
+function ContactWarning({ error, lastOkAt }: { error: string | null; lastOkAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
+  const w = hostWarning(error, hostSilentS(lastOkAt, Math.max(now, lastOkAt ?? 0)));
+  if (!w) return null;
+  return (
+    <div className="bg-warn px-4 py-2.5 font-bold text-on-accent" role="status" data-testid="host-contact">
+      {w.silentS !== null && <p className="text-lg">{h.silent(w.silentS)}</p>}
+      {w.error && <p>{w.error === "timeout" ? h.errors.network : (h.errors[w.error] ?? h.errors.default)}</p>}
+    </div>
+  );
+}
+
 function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<HostSession["geo"]> } }) {
   const { snap, geo } = hs;
   const mapRef = useRef<HostMapHandle>(null);
@@ -243,7 +261,7 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
             {h.soundOff}
           </button>
         )}
-        {hs.error === "network" || hs.error === "timeout" ? <p className="bg-warn px-4 py-2.5 font-bold text-on-accent" role="status">{h.errors.network}</p> : null}
+        <ContactWarning error={hs.error} lastOkAt={hs.lastOkAt} />
         {paused && <p className="bg-warn px-4 py-2.5 font-bold text-on-accent">{h.pausedHint}</p>}
       </div>
 
