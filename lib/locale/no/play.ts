@@ -26,6 +26,7 @@ export const play = {
     gpsLost: "Mistet GPS. Gå ut i det åpne.",
     gpsLostGather: "Mistet GPS.",
     noContact: "Ingen kontakt med læreren",
+    connecting: "Kobler til …",
     gpsWeak: "Svak GPS",
     gpsGood: "GPS god",
     wayOut: (m: number, dir: string) => `${Math.max(1, Math.round(m))} m ${dir}`,

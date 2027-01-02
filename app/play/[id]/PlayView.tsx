@@ -17,6 +17,7 @@ import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
 import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMessages";
+import { bootFailure, bootRetryMs } from "@/lib/client/boot";
 import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
 import { DeniedScreen, SosButton, SosOverlay } from "./Sos";
@@ -97,30 +98,60 @@ export default function PlayView({ sessionId }: { sessionId: string }) {
     setMeId(p && p.sessionId === sessionId ? p : null);
   }, [sessionId]);
 
+  /** The last attempt did not get through: say «Kobler til …» and go on trying. */
+  const [retrying, setRetrying] = useState(false);
+
   useEffect(() => {
     if (!me) return;
     let cancelled = false;
-    api
-      .me(sessionId, me.playerId, me.token)
-      .then((b) => !cancelled && setBoot(b))
-      .catch((e) => {
+    let busy = false;
+    let done = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const load = async () => {
+      if (cancelled || done || busy) return;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      busy = true;
+      try {
+        const b = await api.me(sessionId, me.playerId, me.token);
         if (cancelled) return;
-        const code = e instanceof ApiError ? e.code : "";
-        if (code === "kicked") setFatal("kicked");
-        else if (code === "auth" || code === "not_found") {
-          identity.clearPlayer();
-          setFatal("lost");
-        } else setFatal("lost");
-      });
+        done = true;
+        setBoot(b);
+      } catch (e) {
+        if (cancelled) return;
+        const failure = bootFailure(e);
+        if (failure === "retry") {
+          setRetrying(true);
+          timer = setTimeout(load, bootRetryMs(attempt++));
+        } else {
+          done = true;
+          if (failure === "lost" || failure === "ended") identity.clearPlayer();
+          setFatal(failure);
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const now = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    void load();
+    window.addEventListener("online", now);
+    document.addEventListener("visibilitychange", now);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("online", now);
+      document.removeEventListener("visibilitychange", now);
     };
   }, [me, sessionId]);
 
   if (me === undefined) return <main className="theme-dark min-h-dvh bg-ink" />;
   if (me === null || fatal === "lost") return <Fullscreen tone="neutral" title={t.sessionLost} link />;
   if (fatal === "kicked") return <Fullscreen tone="neutral" title={t.kicked} link />;
-  if (!boot) return <Fullscreen tone="neutral" title={t.gpsSearching} />;
+  if (fatal === "ended") return <Fullscreen tone="neutral" title={t.ended} body={t.endedBody} link />;
+  if (!boot) return <Fullscreen tone="neutral" title={retrying ? t.connecting : t.gpsSearching} />;
 
   return simRequested ? <SimGame me={me} boot={boot} /> : <DeviceGame me={me} boot={boot} />;
 }
