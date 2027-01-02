@@ -188,31 +188,69 @@ export function useSimGps(origin: { lat: number; lng: number } | null): GpsState
   };
 }
 
-/** Screen Wake Lock during play (re-acquired when the page is visible again). */
+/** Wait before asking for the lock again when the system took it while the page is shown. */
+export const WAKE_RETRY_MS = 1000;
+
+type WakeSentinel = Pick<WakeLockSentinel, "release" | "addEventListener">;
+
+/**
+ * Hold a screen wake lock: ask again when the page is visible again, and when the
+ * system releases it (low battery, a system dialog) while the page is still shown.
+ * Returns the stop function.
+ */
+export function keepWakeLock(
+  wakeLock: { request: (type: "screen") => Promise<WakeSentinel> },
+  doc: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">,
+): () => void {
+  let lock: WakeSentinel | null = null;
+  let asking = false;
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+  const acquire = async () => {
+    if (stopped || asking || lock) return;
+    asking = true;
+    try {
+      const l = await wakeLock.request("screen");
+      if (stopped) {
+        void l.release();
+        return;
+      }
+      lock = l;
+      l.addEventListener("release", () => {
+        if (lock !== l) return;
+        lock = null;
+        if (stopped || doc.visibilityState !== "visible" || retry) return;
+        retry = setTimeout(() => {
+          retry = null;
+          void acquire();
+        }, WAKE_RETRY_MS);
+      });
+    } catch {
+      /* denied or unsupported: the round structure tolerates it */
+    } finally {
+      asking = false;
+    }
+  };
+  const onVis = () => {
+    if (doc.visibilityState === "visible") void acquire();
+  };
+  void acquire();
+  doc.addEventListener("visibilitychange", onVis);
+  return () => {
+    stopped = true;
+    if (retry) clearTimeout(retry);
+    doc.removeEventListener("visibilitychange", onVis);
+    const l = lock;
+    lock = null;
+    void l?.release();
+  };
+}
+
+/** Screen Wake Lock while `active` (the pupil during play, the teacher during the session). */
 export function useWakeLock(active: boolean) {
   useEffect(() => {
     if (!active || typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let cancelled = false;
-    const acquire = async () => {
-      try {
-        const l = await navigator.wakeLock.request("screen");
-        if (cancelled) void l.release();
-        else lock = l;
-      } catch {
-        /* denied or unsupported: the round structure tolerates it */
-      }
-    };
-    const onVis = () => {
-      if (document.visibilityState === "visible") void acquire();
-    };
-    void acquire();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVis);
-      void lock?.release();
-    };
+    return keepWakeLock(navigator.wakeLock, document);
   }, [active]);
 }
 

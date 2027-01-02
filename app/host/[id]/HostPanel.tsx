@@ -9,7 +9,8 @@ import { ConfirmDialog } from "@/lib/client/ConfirmDialog";
 import { planHasEvents, planHasTeamRound } from "@/lib/client/hostPlan";
 import { identity } from "@/lib/client/identity";
 import { QRCode } from "@/lib/client/QRCode";
-import { audioReady, unlockAudio } from "@/lib/client/sound";
+import { useWakeLock } from "@/lib/client/gps";
+import { unlockAudio, watchAudio } from "@/lib/client/sound";
 import { buttonClass, Chip, cx, Sheet, useCountUp } from "@/lib/client/ui";
 import { RoleMark } from "@/lib/client/ui/brand";
 import {
@@ -152,8 +153,11 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- window/audio are client-only
     setOrigin(window.location.origin);
-    setSound(audioReady());
   }, []);
+  // The siren only reaches the teacher while the screen is awake and the audio runs:
+  // iOS can stop both at any time, so both are watched for the whole session.
+  useWakeLock(true);
+  useEffect(() => watchAudio(setSound), []);
 
   const sosPlayers = useMemo(
     () => new Set(snap.alarms.filter((a) => a.kind === "sos" && !a.resolved).map((a) => a.player_id ?? "")),
@@ -228,12 +232,7 @@ function Panel({ hs }: { hs: HostSession & { snap: Snapshot; geo: NonNullable<Ho
   return (
     <div
       className="host-panel relative grid h-dvh w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden bg-ink lg:grid-cols-[minmax(0,1fr)_25rem]"
-      onPointerDown={() => {
-        if (!sound) {
-          unlockAudio();
-          setTimeout(() => setSound(audioReady()), 50);
-        }
-      }}
+      onPointerDown={() => unlockAudio()}
     >
       {/* 1. What is on, how long is left. */}
       <div className="col-start-1 row-start-1">
