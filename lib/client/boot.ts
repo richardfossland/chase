@@ -16,3 +16,8 @@ export function bootFailure(e: unknown): BootFailure {
 
 export const BOOT_RETRY_MS = [1000, 2000, 4000, 8000, 10_000] as const;
 export const bootRetryMs = (attempt: number): number => BOOT_RETRY_MS[Math.min(attempt, BOOT_RETRY_MS.length - 1)];
+
+/** Only a clear word from the server makes this phone forget who it is. */
+export function forgetsPlayer(e: unknown): boolean {
+  return e instanceof ApiError && (e.code === "auth" || e.code === "not_found" || e.code === "ended");
+}

@@ -17,7 +17,7 @@ import { playBuzzer, playDing, unlockAudio } from "@/lib/client/sound";
 import { speakKey, speakLines, unlockVoice, voiceLinesFor } from "@/lib/client/voice";
 import { deniedCovers, mergeStatusView } from "@/lib/client/statusView";
 import { addTeacherMessage, type TeacherMessage } from "@/lib/client/teacherMessages";
-import { bootFailure, bootRetryMs } from "@/lib/client/boot";
+import { bootFailure, bootRetryMs, forgetsPlayer } from "@/lib/client/boot";
 import { contactLimitMs, contactLost, effectiveSafety, freshFix } from "@/lib/client/contact";
 import { sosPosition, sosScreen } from "@/lib/client/sosSend";
 import { DeniedScreen, ReadySafety, SosButton, SosOverlay } from "./Sos";
@@ -126,7 +126,7 @@ export default function PlayView({ sessionId }: { sessionId: string }) {
           timer = setTimeout(load, bootRetryMs(attempt++));
         } else {
           done = true;
-          if (failure === "lost" || failure === "ended") identity.clearPlayer();
+          if (forgetsPlayer(e)) identity.clearPlayer();
           setFatal(failure);
         }
       } finally {
